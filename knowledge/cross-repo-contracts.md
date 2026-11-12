@@ -33,7 +33,7 @@ Every `@FunctionName` that must not run on the standby slot has to appear, spell
 ## App setting placeholders must exist in Terraform
 
 Trigger annotations reference settings as `%NAME%`. The Functions host resolves them at indexing
-time, before application code runs, so a missing setting is not a null at runtime — the trigger
+time, before application code runs, so a missing setting is not a null at runtime; the trigger
 fails to index and the function silently never fires.
 
 ```bash

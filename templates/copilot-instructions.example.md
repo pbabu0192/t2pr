@@ -44,7 +44,7 @@ below are examples; pick your own.
 
 - Before any code change, confirm it cannot alter other flows. Trace shared code, config and resources, prefer opt-in changes, add a guard test proving untouched paths behave as before, and say what blast radius was checked.
 - Keep wrapper methods only when they add behaviour, validation, transformation, policy or a useful domain name; inline pure forwarders when refactoring.
-- Dependency injection: constructor injection in production; field `@Inject` only in tests. Sole exception: classes a host framework constructs itself (e.g. Azure Functions) — suppress the specific rule, comment why, tell me, do not copy the pattern. Notify me of any other production `@Inject`.
+- Dependency injection: constructor injection in production; field `@Inject` only in tests. Sole exception: classes a host framework constructs itself (e.g. Azure Functions): suppress the specific rule, comment why, tell me, do not copy the pattern. Notify me of any other production `@Inject`.
 
 ## CI workflows
 
@@ -110,7 +110,7 @@ below are examples; pick your own.
 
 - `unslop` is always on for all writing I see (chat, code comments, commits, PR text, docs, tickets); no need to invoke it.
 - Comment only non-obvious reasons or constraints, one short line where possible; match the tone and length of existing comments.
-- Write like a working developer typing quickly, in the plain English register your team uses: direct, slightly terse, matter-of-fact, active voice. No marketing tone, hedging or AI tells ("This function is responsible for...", "Note that...", "In summary", em-dash-heavy prose, emoji).
+- Write like a working developer typing quickly, in the plain English register your team uses: direct, slightly terse, matter-of-fact, active voice. No marketing tone, hedging or AI tells ("This function is responsible for...", "Note that...", "In summary", em dashes (use a colon, comma or full stop), emoji).
 - Never mention tracker ticket numbers in source, comments, config descriptions or other codebase files.
 - PR descriptions: short summary of what was done in flowing full sentences, no bullets/tables, no implementation detail, rationale chains or caveats unless asked. Link the tracker ticket, never a doc inside the repo.
 - Reply to PR review comments like a teammate on GitHub: one or two casual lines, no headings, code blocks or evidence dumps. E.g. "Not an issue, these lines do log the retry reason. Dashboard shows them fine in staging."

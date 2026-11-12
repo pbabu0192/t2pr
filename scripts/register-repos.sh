@@ -25,7 +25,7 @@ entries=""
 for dir in "$repos_root"/*/; do
   [ -d "$dir" ] || continue
   git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || continue
-  # skip a clone of this workbench itself — it's the control plane, not a kickoff target
+  # skip a clone of this workbench itself; it's the control plane, not a kickoff target
   [ -f "$dir/.github/skills/ticket-workflow/SKILL.md" ] \
     && [ -f "$dir/scripts/start-ticket.sh" ] && continue
   found=$((found + 1))
@@ -36,7 +36,7 @@ for dir in "$repos_root"/*/; do
   entries="$entries
   $name:
     path: $name
-    default_branch: $default_branch   # detected from origin/HEAD where available, otherwise 'main' — verify
+    default_branch: $default_branch   # detected from origin/HEAD where available, otherwise 'main'; verify
     branch_pattern: ''   # fill in, e.g. feat/<ticket>-<short-slug>
     instructions: []"
 done
@@ -57,6 +57,6 @@ if [ "$found" -gt 0 ]; then
   echo "repositories:$entries"
   echo "$found repo(s) registered from $repos_root" >&2
 else
-  echo "repositories: {}   # no git clones found under $repos_root yet — re-run register-repos.sh once you've cloned some"
-  echo "no git clones found directly under $repos_root — registry created with repos_root only" >&2
+  echo "repositories: {}   # no git clones found under $repos_root yet; re-run register-repos.sh once you've cloned some"
+  echo "no git clones found directly under $repos_root; registry created with repos_root only" >&2
 fi

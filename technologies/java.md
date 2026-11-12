@@ -19,7 +19,7 @@ Changing either rule is a discussion, not a quiet edit to the test.
 ## Formatting
 
 Spotless runs with `ratchetFrom`, so it only formats what your branch actually changed. Do not
-reformat untouched files to tidy a diff — it destroys reviewability and blame.
+reformat untouched files to tidy a diff; it destroys reviewability and blame.
 
 ## Wrappers and abstractions
 

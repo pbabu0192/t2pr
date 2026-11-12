@@ -1,4 +1,4 @@
-# <Partner> <API name> — Knowledge Map (EXAMPLE TEMPLATE)
+# <Partner> <API name>: Knowledge Map (EXAMPLE TEMPLATE)
 
 Copy this file to `external/<partner>-<api>.md` for each external system agents call. Keep the
 contract file beside it (e.g. `<partner>-<api>.openapi.json`) when licensing allows; delete this
@@ -31,9 +31,9 @@ this page by hand from a single endpoint; a partial update is worse than a known
 | Env | Base URL | Token URL | Test data rule | Citation |
 |---|---|---|---|---|
 | non-prod | `<url>` | `<url>` | e.g. only accepts identifiers already loaded there | `<infra path>` |
-| prod | `<url>` | `<url>` | — | `<infra path>` |
+| prod | `<url>` | `<url>` | none | `<infra path>` |
 
-How the calling service picks the environment (flag, setting, separate client) — `<repo path>`.
+How the calling service picks the environment (flag, setting, separate client): `<repo path>`.
 
 ## 3. Endpoints by domain
 
@@ -48,10 +48,10 @@ How the calling service picks the environment (flag, setting, separate client) �
 | Outcome | How it shows | Caller classification | Citation |
 |---|---|---|---|
 | Rejected | 4xx with error envelope + support id | rejected | `<file>:L<n>` |
-| Server error | 5xx | rejected or server-error (decide) | — |
-| Unreachable | no response: DNS, timeout, reset | unreachable | — |
-| Empty 2xx | `200` with `{}` or no body | invalid response, not success | — |
-| Auth | `401`/`403` (check if modelled) | rejected; check token/env first | — |
+| Server error | 5xx | rejected or server-error (decide) | none |
+| Unreachable | no response: DNS, timeout, reset | unreachable | none |
+| Empty 2xx | `200` with `{}` or no body | invalid response, not success | none |
+| Auth | `401`/`403` (check if modelled) | rejected; check token/env first | none |
 
 Error envelope(s): `<shape>`; note if more than one envelope schema coexists. Support/trace id field
 to log: `<field>`.

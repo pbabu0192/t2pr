@@ -16,7 +16,7 @@ those name → `external/` for each outside system involved → the repo page on
 **Lessons not yet promoted to a page:** `scripts/learnings.sh <keyword>` greps every closed ticket's
 `learning.md`. Verifiers run it for the symbols or modules a change touches.
 
-## Knowledge — cross-cutting lessons
+## Knowledge: cross-cutting lessons
 
 | Page | Read it when |
 |---|---|
@@ -32,7 +32,7 @@ those name → `external/` for each outside system involved → the repo page on
 | `knowledge/sftp-file-transfer.md` | partner SFTP file transfer into Azure Storage |
 | `knowledge/visuals/kafka-topic-access.html` | explaining Kafka topic access to a person |
 
-## Technologies — how we use them
+## Technologies: how we use them
 
 | Page | Covers |
 |---|---|
@@ -70,7 +70,7 @@ A repo without its own `AGENTS.md` can get one drafted under `repos/<name>/`, wr
 into that repo root unchanged and raised as a PR. Drafts are **unreviewed**: a starting point, not
 authority. See `repos/README.md`.
 
-**When a repo gets its own `AGENTS.md`, delete the draft here.** Do not keep the two in sync — two
+**When a repo gets its own `AGENTS.md`, delete the draft here.** Do not keep the two in sync; two
 copies is how this rots. Shrink the `CONTEXT.md` to a pointer at the same time.
 
 ## Adding a page
@@ -79,7 +79,7 @@ A lesson earns a page only if it cost real time, will apply again on a different
 already in a repo's own docs. A line in an existing page has a lower bar: capture it the first time
 if it would stop a future session repeating work (`AGENTS.md`, Knowledge capture). Otherwise it goes in an existing page, or nowhere. Most candidates
 surface from a closed ticket's `learning.md` (`./scripts/learnings.sh` greps across all of them); a
-single recurrence is a candidate, not a promotion — wait until it costs time again before writing
+single recurrence is a candidate, not a promotion; wait until it costs time again before writing
 the page.
 
 Pages here record the invariant and the check, never current values, because values rot. A contract

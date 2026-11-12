@@ -8,9 +8,9 @@ Hard-won platform behaviour that is not visible in application code.
 
 ## Diagnose storage permissions by operation, not role name
 
-- Identify the failing operation, endpoint, credential and required RBAC action before widening roles; `Get Blob Service Properties` uses the Blob endpoint but requires `Microsoft.Storage/storageAccounts/blobServices/read`, with Storage Account Contributor the documented least-privileged built-in role; that role does not prove an ARM endpoint failed — https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob-service-properties#authorization [fact] (checked 2026-11-04)
-- Identity-based Blob triggers: current guidance lists Storage Blob Data Owner plus Storage Queue Data Contributor on the trigger connection; default host storage needs additional permissions; check both accounts, not a blanket "Contributor before Owner" rule — https://learn.microsoft.com/en-us/azure/azure-functions/manage-connections?pivots=functions-auth-identity&tabs=bindings#grant-permissions-to-an-identity [fact] (checked 2026-11-04)
-- `AzureWebJobsStorage` has its own role guidance; Table Data Contributor enables diagnostic-event persistence for some problems; declared role assignments alone do not prove effective permissions or runtime impact — https://learn.microsoft.com/en-us/azure/azure-functions/manage-connections?pivots=functions-auth-identity&tabs=host#grant-permissions-to-an-identity [fact] (checked 2026-11-04)
+- Identify the failing operation, endpoint, credential and required RBAC action before widening roles; `Get Blob Service Properties` uses the Blob endpoint but requires `Microsoft.Storage/storageAccounts/blobServices/read`, with Storage Account Contributor the documented least-privileged built-in role; that role does not prove an ARM endpoint failed | https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob-service-properties#authorization [fact] (checked 2026-11-04)
+- Identity-based Blob triggers: current guidance lists Storage Blob Data Owner plus Storage Queue Data Contributor on the trigger connection; default host storage needs additional permissions; check both accounts, not a blanket "Contributor before Owner" rule | https://learn.microsoft.com/en-us/azure/azure-functions/manage-connections?pivots=functions-auth-identity&tabs=bindings#grant-permissions-to-an-identity [fact] (checked 2026-11-04)
+- `AzureWebJobsStorage` has its own role guidance; Table Data Contributor enables diagnostic-event persistence for some problems; declared role assignments alone do not prove effective permissions or runtime impact | https://learn.microsoft.com/en-us/azure/azure-functions/manage-connections?pivots=functions-auth-identity&tabs=host#grant-permissions-to-an-identity [fact] (checked 2026-11-04)
 
 The deployment principal may not be allowed to assign the required role. Check its permission
 boundary before treating an identity migration as a Terraform-only change. An RBAC change does not
@@ -18,11 +18,11 @@ repair a trigger still authenticating with a Shared Key connection string.
 
 ## HNS changes the Blob-trigger support contract
 
-- Current Functions guidance requires the event-based implementation for HNS-enabled accounts; default polling does not officially support HNS; SFTP and successful authentication do not establish trigger support; check generated binding and extension version before diagnosing a deployed failure — https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-storage-blob-trigger#choose-a-blob-storage-trigger-implementation [fact] (checked 2026-11-04)
+- Current Functions guidance requires the event-based implementation for HNS-enabled accounts; default polling does not officially support HNS; SFTP and successful authentication do not establish trigger support; check generated binding and extension version before diagnosing a deployed failure | https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-storage-blob-trigger#choose-a-blob-storage-trigger-implementation [fact] (checked 2026-11-04)
 
 ## Durable Java and host versions are separate
 
-- Durable's Java SDK version does not identify the host extension selected through the Functions bundle; provider connection and tracking-store connection can select storage independently; resolve connection settings to accounts before claiming isolation — https://learn.microsoft.com/en-us/azure/azure-functions/extension-bundles#define-an-extension-bundle-reference; https://learn.microsoft.com/en-us/azure/durable-task/durable-functions/durable-functions-host-json-settings [fact] (checked 2026-11-05)
+- Durable's Java SDK version does not identify the host extension selected through the Functions bundle; provider connection and tracking-store connection can select storage independently; resolve connection settings to accounts before claiming isolation | https://learn.microsoft.com/en-us/azure/azure-functions/extension-bundles#define-an-extension-bundle-reference; https://learn.microsoft.com/en-us/azure/durable-task/durable-functions/durable-functions-host-json-settings [fact] (checked 2026-11-05)
 
 ## Role assignments and private endpoints are not instant
 
@@ -44,7 +44,7 @@ expected drift, not a misconfiguration to fix.
 That difference decides whether a toggle is usable operationally. Settle it during design, not after
 the PR is open.
 
-- No restart does not mean immediate visibility: inspect the application's read/cache/refresh path; even an uncached SDK setting read does not prove visibility of another client's latest write, since App Configuration consistency is relative to supplied sync tokens — https://learn.microsoft.com/en-us/azure/azure-app-configuration/rest-api-consistency [fact] (checked 2026-11-04)
+- No restart does not mean immediate visibility: inspect the application's read/cache/refresh path; even an uncached SDK setting read does not prove visibility of another client's latest write, since App Configuration consistency is relative to supplied sync tokens | https://learn.microsoft.com/en-us/azure/azure-app-configuration/rest-api-consistency [fact] (checked 2026-11-04)
 
 Where Terraform owns a setting map or a flag's existence, anything toggled by hand or by a workflow
 is drift and gets reverted by the next apply.

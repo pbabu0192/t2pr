@@ -47,7 +47,7 @@ Precedence when sources conflict: ticket acceptance criteria > approved ticket d
 code and the repo's own `AGENTS.md`/`CONTEXT.md` > official docs > workbench pages > general
 knowledge. The repo always wins on how the code works; the workbench carries judgement and
 lessons, never code structure. If a workbench page contradicts the repo, record the drift in
-`evidence.md` and propose a fix to the user — never silently rewrite the workbench page.
+`evidence.md` and propose a fix to the user; never silently rewrite the workbench page.
 
 ## Ticket lifecycle
 
@@ -70,10 +70,10 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
    one. Complete when acceptance criteria, exclusions, stakeholders, dependencies and ambiguities
    are accounted for.
    Before moving on, fill the Triage table: fast-track only if every row is Yes, each backed by a
-   checkable citation — file/line, an exact command and its output, or a named test, the same bar
+   checkable citation: file/line, an exact command and its output, or a named test, the same bar
    as `evidence.md`. A sentence of reasoning is not evidence; an uncited row counts as No and rules
    out the fast track. Self-classification is unreliable even with citations, so never skip
-   silently — present the filled Triage table and stop for confirmation. On approval, set
+   silently; present the filled Triage table and stop for confirmation. On approval, set
    `phase: design` directly and skip Recon and Grill. On any No, or without confirmation, continue
    to Recon as normal.
 3. **Recon**: skipped when Intake's Triage was confirmed fast-track. Otherwise, scope by the ticket,
@@ -137,7 +137,7 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
    state behaviour and acceptance criteria, and leave implementation detail out.
 7. **Implement**: use `start-work` in the owning repository. Execute only approved slices. Each
    slice includes the unit tests that prove its acceptance criteria and `plan.md`'s failure modes,
-   written in the same slice — never deferred to Verify or a later slice. If a slice genuinely
+   written in the same slice, never deferred to Verify or a later slice. If a slice genuinely
    can't be unit-tested (config, docs, no test harness in that repo), say why in `plan.md` instead
    of skipping silently. Update `branch` and `worktree_path` immediately, then update `status.yaml`
    after each slice. If a slice turns out infeasible as planned, or the code reveals a fact

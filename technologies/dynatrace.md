@@ -16,8 +16,8 @@ Dynatrace config and Azure resource creation are split by **provider, not by the
 infrastructure repo owns the Log Analytics workspace and Application Insights that feed Dynatrace.
 Get this wrong and you'll go looking for a dashboard resource in the wrong repo.
 
-**Stay out of environment-wide singletons.** Some Dynatrace config — dynamic log routing
-(`dynatrace_openpipeline_v2_logs_routing`) chief among them — is one shared table across every
+**Stay out of environment-wide singletons.** Some Dynatrace config (dynamic log routing,
+`dynatrace_openpipeline_v2_logs_routing`, chief among them) is one shared table across every
 team, and the Terraform resource **overwrites the whole table on apply**. The provider's own docs
 warn: "Deploying an OpenPipeline routing configuration will overwrite the existing one of the same
 kind... Ensure all routing configurations of the same kind are defined within a single Terraform or
@@ -29,7 +29,7 @@ singletons to whoever owns the single source of truth for that table.
 
 Dynatrace has two dashboard generations. **Classic dashboards** (`dynatrace_dashboard` /
 `dynatrace_json_dashboard`) predate Grail/DQL and cannot query it. **Platform dashboards**
-(`dynatrace_document`, `type = "dashboard"`) are Document Store JSON built on DQL query tiles —
+(`dynatrace_document`, `type = "dashboard"`) are Document Store JSON built on DQL query tiles;
 this is the current recommended path for ongoing monitoring and the only one that works against
 Grail data. If a dashboard resource in a `.tf` file is a `dynatrace_dashboard`, check whether it
 even can show the query you're adding before spending time on it.
@@ -45,15 +45,15 @@ Structural rules that bite if skipped:
 - Fixed series/category colours: `visualizationSettings.coloring.colorRules: [{colorMode:"custom-color",
   comparator:"= *value*", field:"DT.name", type:"string", value, customColor:"#hex"}]` on barChart and
   categoricalBarChart; `= *value*` is substring, so `Failed` colours `Failed: …`; barChart with `by`
-  stacks by default — UI export + upload [fact] (checked 2026-11-04)
+  stacks by default | UI export + upload [fact] (checked 2026-11-04)
 
 A common layout: one dashboard module per integration, JSON in `dashboards/*.json` or
 `*.json.tftpl`. Renaming a queried service or metric name breaks the chart
-with no error — see `knowledge/observability.md` for that failure mode, not repeated here.
+with no error; see `knowledge/observability.md` for that failure mode, not repeated here.
 
 ## Log pipelines and Grail buckets (OpenPipeline)
 
-Ingestion flows: ingest source → routing (matcher conditions) → pipeline (ordered processors —
+Ingestion flows: ingest source → routing (matcher conditions) → pipeline (ordered processors:
 parsing, metric extraction, storage) → Grail bucket. Two practices worth carrying into any new
 pipeline:
 
@@ -95,13 +95,13 @@ as a fallback."
 events and log-event extraction. Check the current module and emitted telemetry before deciding
 whether a new alert is a config-only change.
 
-- Matching event identifiers (`event.name`, `event.type`, `dt.source_entity`) refresh one event; inactivity timeout closes events, while merging distinct events into a problem is a separate control; neither one email per line nor one problem per arbitrary burst follows — https://docs.dynatrace.com/docs/semantic-dictionary/model/davis#davis-event-reports; https://docs.dynatrace.com/docs/analyze-explore-automate/alerting-and-notifications-classic/problem-notifications [fact] (checked 2026-11-04)
-- Native Dynatrace PagerDuty notifications document the integration key, but not a cross-notification dedup key; PagerDuty Events API v2 deduplicates only on matching `dedup_key` and `routing_key`. Do not infer one incident/page from shared service config; verify live or use one paging route per problem — https://docs.dynatrace.com/docs/analyze-explore-automate/alerting-and-notifications-classic/problem-notifications/pagerduty-integration; https://docs.pagerduty.com/developer/send-alert-event#alert-de-duplication [fact] (checked 2026-11-05)
-- No dedicated Terraform attribute does not mean no capability: provider 1.107.0 exposes generic Davis event-template key/value properties; inspect supported event metadata before adding custom alerting logic; backend acceptance remains a separate check — https://github.com/dynatrace-oss/terraform-provider-dynatrace/blob/v1.107.0/docs/resources/openpipeline_v2_logs_pipelines.md#L2736-L2760; https://docs.dynatrace.com/docs/semantic-dictionary/model/davis#davis-event-report-config-fields [fact] (checked 2026-11-04)
+- Matching event identifiers (`event.name`, `event.type`, `dt.source_entity`) refresh one event; inactivity timeout closes events, while merging distinct events into a problem is a separate control; neither one email per line nor one problem per arbitrary burst follows | https://docs.dynatrace.com/docs/semantic-dictionary/model/davis#davis-event-reports; https://docs.dynatrace.com/docs/analyze-explore-automate/alerting-and-notifications-classic/problem-notifications [fact] (checked 2026-11-04)
+- Native Dynatrace PagerDuty notifications document the integration key, but not a cross-notification dedup key; PagerDuty Events API v2 deduplicates only on matching `dedup_key` and `routing_key`. Do not infer one incident/page from shared service config; verify live or use one paging route per problem | https://docs.dynatrace.com/docs/analyze-explore-automate/alerting-and-notifications-classic/problem-notifications/pagerduty-integration; https://docs.pagerduty.com/developer/send-alert-event#alert-de-duplication [fact] (checked 2026-11-05)
+- No dedicated Terraform attribute does not mean no capability: provider 1.107.0 exposes generic Davis event-template key/value properties; inspect supported event metadata before adding custom alerting logic; backend acceptance remains a separate check | https://github.com/dynatrace-oss/terraform-provider-dynatrace/blob/v1.107.0/docs/resources/openpipeline_v2_logs_pipelines.md#L2736-L2760; https://docs.dynatrace.com/docs/semantic-dictionary/model/davis#davis-event-report-config-fields [fact] (checked 2026-11-04)
 
-**Management zones scope everything else** — dashboards, alerting profiles — to a set of tagged
+**Management zones scope everything else** (dashboards, alerting profiles) to a set of tagged
 entities, e.g. Azure resources tagged with both an application-ID tag and a project tag, or
-`entity_type = "SERVICE"` names beginning with a repo prefix. A resource missing a required tag drops out of scope entirely while looking otherwise healthy — check tags before
+`entity_type = "SERVICE"` names beginning with a repo prefix. A resource missing a required tag drops out of scope entirely while looking otherwise healthy; check tags before
 assuming the zone's rule logic is wrong.
 
 `dynatrace_management_zone` is deprecated in favour of `dynatrace_management_zone_v2`; use `_v2` for new config.
@@ -116,7 +116,7 @@ escalated. Seeing the old enum in a `.tf` file doesn't mean the config is stale;
 looking at that specific resource's API shape.
 (https://docs.dynatrace.com/docs/analyze-explore-automate/alerting-and-notifications/standardized-event-severity)
 
-## DQL — the query layer under dashboards, alerts and ad hoc investigation
+## DQL: the query layer under dashboards, alerts and ad hoc investigation
 
 Chains commands with `|`. Core verbs: `fetch` loads a data source (e.g. `fetch logs`); `filter`/
 `filterOut` keep or drop records by condition; `fields` selects/renames/reorders; `sort` orders
@@ -130,15 +130,15 @@ repo already carries a DQL reference or query-writing agent skills (e.g. Dynatra
 judgement, not a DQL manual.
 
 - Keep `dtctl` contexts for shared environments read-only (`apply` safety-blocked; upload test dashboards via the UI); narrow the timeframe, since a 10-day
-  `dt.davis.problems` query can scan >10 GB — `dtctl config get-contexts` [fact] (checked 2026-11-01)
-- Check whether a flow has traffic via metric `timeseries` (calls by operation/outcome, filter `service.name`), not logs; `contains(content, …)` over 72h can hit the 500 GB scan cap — `dtctl --context <ctx> query` [fact] (checked 2026-11-03)
-- DPL: parse Kafka offsets with `LONG:offset`; `INT` is signed 32-bit and past 2^31 the whole pattern fails, dropping every field — https://docs.dynatrace.com/docs/platform/grail/dynatrace-pattern-language/log-processing-numeric [fact] (checked 2026-11-04)
+  `dt.davis.problems` query can scan >10 GB | `dtctl config get-contexts` [fact] (checked 2026-11-01)
+- Check whether a flow has traffic via metric `timeseries` (calls by operation/outcome, filter `service.name`), not logs; `contains(content, …)` over 72h can hit the 500 GB scan cap | `dtctl --context <ctx> query` [fact] (checked 2026-11-03)
+- DPL: parse Kafka offsets with `LONG:offset`; `INT` is signed 32-bit and past 2^31 the whole pattern fails, dropping every field | https://docs.dynatrace.com/docs/platform/grail/dynatrace-pattern-language/log-processing-numeric [fact] (checked 2026-11-04)
 - Tiles disagree on counts: `timeseries interval:1d` widens the window to whole UTC days, `scalar:true` keeps the exact window, so two tiles over the same data can show 2 vs 4 [fact] (checked 2026-11-12)
 
 ## Where to look next
 
-- The observability repo's own `CONTEXT.md`/README — domain glossary and repo boundary.
-- The observability repo's shared Dynatrace module — the actual pipeline, bucket, management zone
+- The observability repo's own `CONTEXT.md`/README: domain glossary and repo boundary.
+- The observability repo's shared Dynatrace module: the actual pipeline, bucket, management zone
   and alerting Terraform.
-- `knowledge/observability.md` — cross-cutting logging/alerting judgement that applies whether or
+- `knowledge/observability.md`: cross-cutting logging/alerting judgement that applies whether or
   not Dynatrace is the backend.

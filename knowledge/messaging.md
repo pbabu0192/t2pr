@@ -27,8 +27,8 @@ through supported settings, patch the **packaged** binding for local only and fa
 patch did not apply. Prefer supported host configuration when available. Never let checked-in
 config drift from production shape.
 
-- KafkaTrigger default `AutoOffsetReset` is `Earliest`; a consumer group with no committed offset reads the whole retained topic on first enable. Decide backlog handling before enabling in prod — Azure/azure-functions-kafka-extension `Config/KafkaOptions.cs:136-146` [fact] (checked 2026-11-03)
-- Kafka bindings currently require Functions 4.x on Flex Consumption, Elastic Premium or Dedicated/App Service; check the owning Terraform plan, not only Gradle's `azurefunctions.pricingTier`; declarations still do not prove deployed hosting — https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-kafka-trigger [fact] (checked 2026-11-05)
+- KafkaTrigger default `AutoOffsetReset` is `Earliest`; a consumer group with no committed offset reads the whole retained topic on first enable. Decide backlog handling before enabling in prod | Azure/azure-functions-kafka-extension `Config/KafkaOptions.cs:136-146` [fact] (checked 2026-11-03)
+- Kafka bindings currently require Functions 4.x on Flex Consumption, Elastic Premium or Dedicated/App Service; check the owning Terraform plan, not only Gradle's `azurefunctions.pricingTier`; declarations still do not prove deployed hosting | https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-kafka-trigger [fact] (checked 2026-11-05)
 
 ## A deployment slot is a live consumer
 
@@ -47,7 +47,7 @@ in a topic browser proves nothing. Check committed consumer-group offsets and fr
 
 TLS, SASL and Kafka authorisation fail at different stages and their error text misleads. A
 `connecting to a PLAINTEXT broker listener?` hint can appear during an SSL handshake, before
-authentication is even attempted — it is a client-library guess, not evidence that the broker is
+authentication is even attempted; it is a client-library guess, not evidence that the broker is
 plaintext or the credentials are wrong.
 
 Work outwards: TCP reach, then TLS handshake, then SASL auth, then topic authorisation.

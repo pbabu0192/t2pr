@@ -29,17 +29,17 @@ repo's own `GLOSSARY.md`/`CONTEXT.md` wins for how its code uses a term.
 
 Add lines here when a business term needs a fixed meaning across tickets.
 
-**Order (EXAMPLE)** — internal unit of a customer purchase. The partner API calls it a
+**Order (EXAMPLE)**: internal unit of a customer purchase. The partner API calls it a
 "consignment"; keep `order` in internal packages and `consignment` in the adapter.
 
 ## Quantities
 
-**`requestedQty` vs `availableQty` (EXAMPLE)** — quantity asked for now vs quantity still eligible.
+**`requestedQty` vs `availableQty` (EXAMPLE)**: quantity asked for now vs quantity still eligible.
 They match only in the happy path; treating them as one field is a mapping bug.
 
 ## Identifiers
 
-**`lineNumber` (EXAMPLE)** — outbound line ordinal, derived from position in the flattened outbound
+**`lineNumber` (EXAMPLE)**: outbound line ordinal, derived from position in the flattened outbound
 list, not copied from the source line number, because lines from different source records can
 repeat line numbers. Carry the source line number separately.
 
@@ -49,8 +49,8 @@ Add lines here naming each system, what it sends or receives, and over which tra
 
 ## Ways of working
 
-**Steel thread** — a thin end-to-end slice proving fetch, map and publish work, deliberately leaving
+**Steel thread**: a thin end-to-end slice proving fetch, map and publish work, deliberately leaving
 hardening and edge cases for later. What is left out is a decision, so record it.
 
-**Fixture** — packaged source-like payload driving the real mapper, used to exercise a flow before
+**Fixture**: packaged source-like payload driving the real mapper, used to exercise a flow before
 the upstream exists. Always temporary, always marked with its removal condition.

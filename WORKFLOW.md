@@ -1,7 +1,7 @@
 
 # How a ticket flows
 
-The diagram in the README is the map. This is the explanation — what actually happens at each step,
+The diagram in the README is the map. This is the explanation: what actually happens at each step,
 in plain language, and why it's shaped that way. The authority is
 [`.github/skills/ticket-workflow/SKILL.md`](.github/skills/ticket-workflow/SKILL.md); this file
 exists so you don't have to read that to remember what a step means.
@@ -16,7 +16,7 @@ flowchart TD
     shape -.->|"ticket created, with your approval"| resume
     epic -.->|"pack ready"| resume
 
-    subgraph planning ["PLANNING — nothing built yet"]
+    subgraph planning ["PLANNING: nothing built yet"]
         resume["1 · Resume\nReads status.yaml and picks up exactly where it stopped.\nNo file yet? Pulls the ticket summary and starts the task.\n📄 status.yaml"]
         intake["2 · Intake\nReads the ticket, its comments, links and parent epic.\nFlags a missing epic pack before going further.\n📄 intake.md"]
         recon["3 · Recon\nScoped by the ticket, never a broad sweep.\nEvery claim needs a citation: file/line, command output or doc.\n📄 evidence.md"]
@@ -33,11 +33,11 @@ flowchart TD
     crossrepo --> approve
 
     approve == "approvals.implementation: true" ==> implement
-    approve -.->|"the other repo's slice"| elsewhere(["Fresh session, that repo\nRuns its own Implement through Close there — out of scope here."])
+    approve -.->|"the other repo's slice"| elsewhere(["Fresh session, that repo\nRuns its own Implement through Close there, out of scope here."])
 
-    subgraph delivery ["DELIVERY — code changes now"]
+    subgraph delivery ["DELIVERY: code changes now"]
         implement["7 · Implement\nWorks in a fresh worktree, only the approved slices.\nIf the plan doesn't hold, it stops and goes back instead of improvising.\n📄 status.yaml (branch)"]
-        verify["8 · Verify\nRuns the smallest relevant checks, then offers an independent verify-change run.\nNever runs acceptance tests itself — gives you the command instead.\n📄 handoff.md (started), verify-report.md"]
+        verify["8 · Verify\nRuns the smallest relevant checks, then offers an independent verify-change run.\nNever runs acceptance tests itself; gives you the command instead.\n📄 handoff.md (started), verify-report.md"]
         handoff["9 · Handoff\nReports changed files, known limitations and one suggested commit message.\nYou commit and push; it opens or merges the PR only when you ask.\n📄 handoff.md (final)"]
         close["10 · Close\nRuns only after you confirm the work landed.\nDoes session-retro, writes learning.md, then asks before tearing down.\n📄 learning.md"]
 
@@ -56,12 +56,12 @@ other ticket.
 
 **Onboarding an epic.** Runs once per epic, not once per ticket. It gathers the epic and its
 children from the tracker, linked wiki pages (e.g. Confluence), and anything you hold outside both
-(spreadsheets, slide decks) — each source dated, so staleness is checkable later. It summarises what the epic
+(spreadsheets, slide decks), each source dated, so staleness is checkable later. It summarises what the epic
 delivers in business language, carries forward decisions already taken elsewhere so a later ticket
 doesn't reopen them, and names the open questions with an owner. Later tickets under the same epic
 read this pack instead of re-deriving it.
 
-## Planning — Resume through Approve, nothing built yet
+## Planning: Resume through Approve, nothing built yet
 
 **1 · Resume.** Reads `tasks/<TICKET>/status.yaml` and everything it references. That's the whole
 resumability story: come back three days later, point the agent at the ticket, and it picks up
@@ -70,20 +70,20 @@ it pulls the ticket summary from the tracker and runs `init-task.sh` to create i
 
 **2 · Intake.** Reads the ticket itself, every comment, every link, and the parent epic context.
 If the ticket sits under an epic with no pack yet, it says so and offers to build one before going
-further — working from stale or missing epic context produces a plan that has to be redone. Done
+further; working from stale or missing epic context produces a plan that has to be redone. Done
 when acceptance criteria, exclusions, stakeholders, dependencies and ambiguities are all accounted
 for, not just read.
 
 **3 · Recon.** Scoped strictly by what the ticket touches, never a general survey of the subject
-area — a broad sweep before scope is fixed produces a pile of reading, not evidence. Loads the
+area; a broad sweep before scope is fixed produces a pile of reading, not evidence. Loads the
 workbench index, the specific `knowledge/`/`technologies/`/`external/` pages the ticket names, and
 the owning repo's own docs. Every claim the plan will later rest on needs a citation: a file and
 line, a command's output, or a primary doc. Where the repo and the workbench disagree, the repo
-wins on how the code works — the drift gets logged and flagged to you, never silently patched over.
+wins on how the code works; the drift gets logged and flagged to you, never silently patched over.
 
 **4 · Grill.** Breadth first: one table of every open decision with a recommended default, so you
 accept the easy ones in bulk. Then one question at a time, only on the ones that could actually move
-scope, behaviour or design — not a checklist. Each answer is logged in `decisions.md` against the evidence it rests
+scope, behaviour or design, not a checklist. Each answer is logged in `decisions.md` against the evidence it rests
 on. If an answer names something unread, it loops back to Recon before continuing rather than
 guessing. If an answer surfaces a dependency on another repo or on unscheduled work, that goes into
 the epic's dependency table the moment it's found, not when implementation trips over it. Done when
@@ -95,13 +95,13 @@ proposes `/wayfinder`, with its map kept locally under `tasks/<TICKET>/map/`.
 **5 · Design.** Surveys standard library, the framework already in the build, existing repo
 patterns and config-only options before reaching for custom code. Writes `plan.md` as slices with
 failure modes and how each gets validated. Any new failure path or business event gets its logging
-decided here, as part of the design — not bolted on after the ticket ships.
+decided here, as part of the design, not bolted on after the ticket ships.
 
 **Cross-repo handoff.** Whenever a slice belongs to a different repository, Design writes
-`cross-repo-handoff.md` for it instead of folding it into `plan.md` — goal, source-backed context,
+`cross-repo-handoff.md` for it instead of folding it into `plan.md`: goal, source-backed context,
 exact files and changes, exclusions, validation commands, guardrails, completion criteria and a
 suggested commit plan. It's written to stand alone: whoever opens it, in a fresh session, in that
-other repo, has none of this session's context. It still goes through Approve alongside `plan.md` —
+other repo, has none of this session's context. It still goes through Approve alongside `plan.md`;
 this doesn't skip the gate. Once approved, the local slices go to Implement here as normal; the
 other repo's slice starts its own Implement-through-Close run over there, out of scope for this
 ticket's delivery.
@@ -109,12 +109,12 @@ ticket's delivery.
 **6 · Approve.** Presents the proposed scope, the options considered, a recommendation and the
 unresolved risks, then stops. This is a hard gate: `approvals.implementation` in `status.yaml` only
 flips to `true` on your explicit go-ahead, and any tracker mutation this step wants to make (writing a
-ticket or subtask) needs separate, specific approval — never implied by approving the plan.
+ticket or subtask) needs separate, specific approval, never implied by approving the plan.
 
-## Delivery — Implement through Close, code changes now
+## Delivery: Implement through Close, code changes now
 
 **7 · Implement.** Opens a fresh worktree via `start-work` in the owning repository and executes
-only the approved slices — nothing outside `plan.md`. If a slice turns out infeasible, or the code
+only the approved slices, nothing outside `plan.md`. If a slice turns out infeasible, or the code
 reveals something the plan didn't account for, it stops: sets `blocked`, names what changed, logs it
 in `evidence.md`, and goes back to Design rather than improvising past what you approved.
 
@@ -127,11 +127,11 @@ exact command and asks you to run it, and only runs it if you explicitly say to.
 and the verdict get recorded in `handoff.md`.
 
 **9 · Handoff.** Reports the changed files, any known limitations, and one suggested commit message.
-You commit and push — this step never does. It opens or merges the PR only when you ask. State moves to `handed_off`.
+You commit and push; this step never does. It opens or merges the PR only when you ask. State moves to `handed_off`.
 
 **10 · Close.** Only after you confirm the work actually landed. Runs `session-retro`, writes
-`learning.md` — never earlier, since a lesson recorded before landing is a prediction, not a
-finding — then asks separately before tearing the worktree down with `finish-work`. `state` only
+`learning.md` (never earlier, since a lesson recorded before landing is a prediction, not a
+finding), then asks separately before tearing the worktree down with `finish-work`. `state` only
 reaches `closed` once that guarded teardown succeeds.
 
 ## The stop-and-notify mechanic
@@ -140,5 +140,5 @@ Before every stop, `phase`, `state`, `next_action` and `blocked_by` in `status.y
 Resume can pick the thread back up without re-deriving it. Whenever `state` becomes `waiting_human`
 or `blocked`, it fires a system notification (`osascript`, visible on any macOS Space) and, if
 `$HERDR_ENV` is set, an in-pane cue via `herdr` too. That's what lets you hand off a ticket and walk
-away instead of babysitting a terminal — the agent tells you when it actually needs you, not the
+away instead of babysitting a terminal; the agent tells you when it actually needs you, not the
 other way round.

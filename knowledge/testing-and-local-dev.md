@@ -16,7 +16,7 @@ A hand-built payload or a parallel test path proves only that the test agrees wi
 ## Keep transports real, stub only the unsafe boundary
 
 Local end-to-end is worth having when the runtime, transport, auth and payload construction are
-genuine — real broker, packaged host, real trigger, real token flow. Stub only what is unsafe or
+genuine: real broker, packaged host, real trigger, real token flow. Stub only what is unsafe or
 unavailable, typically the external vendor call.
 
 Fake more than that and it stops catching wiring bugs, which is the only thing it was good at.
@@ -87,7 +87,7 @@ Without it the build fails with a confusing `DockerClientDelegate.authConfig` er
 a code problem. Enabling the admin socket link is the cleaner long-term fix.
 
 - Apple Silicon: Rancher Desktop needs `useRosetta=true` for amd64 SQL Server (Service Bus
-  emulator); under qemu mssql exits 139 — `rdctl set --virtual-machine.use-rosetta=true` [fact]
+  emulator); under qemu mssql exits 139 | `rdctl set --virtual-machine.use-rosetta=true` [fact]
   (checked 2026-09-30)
 
 Containers shared across a class belong in `static final` fields so startup is paid once per class.
@@ -99,7 +99,7 @@ Azure Functions repos commonly need the same four things before anything starts:
 certs, Azure Functions Core Tools, and a `local.settings.json`. Some also need a package-registry
 token for internal dependencies.
 
-When startup fails, check those before reading code. The errors point somewhere else — a missing
+When startup fails, check those before reading code. The errors point somewhere else: a missing
 truststore exported from `mkcert -CAROOT` surfaces as a Kafka auth failure, not a cert problem.
 
 **Pin the Azure Functions Core Tools version the README names.** At least one repo pins it because a

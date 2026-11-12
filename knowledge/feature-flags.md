@@ -9,10 +9,10 @@ Keep library defaults separate from the operation's decision when a read fails.
 
 ## Pick the mechanism by half-life
 
-**Long-lived rollout state** — which environments have a capability enabled — belongs in
+**Long-lived rollout state** (which environments have a capability enabled) belongs in
 deployment-owned config. Infra owns it, it is reviewed, and it survives redeploys.
 
-**Short-lived diagnostics** — a staging-only switch to capture something while investigating — does
+**Short-lived diagnostics** (a staging-only switch to capture something while investigating) does
 not. Routing those through infra means every flip is a Terraform change plus an apply. That friction
 plus the drift risk outweighs the value, and such flags end up removed.
 

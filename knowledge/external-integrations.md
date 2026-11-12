@@ -24,10 +24,10 @@ upstream support ID. `Optional` is for genuine domain absence, not for a failed 
 
 The on-call action is different, so the metric must be different.
 
-- **Rejected** — a response was received: 4xx, and 5xx unless you split it out.
-- **Unreachable** — no HTTP response at all: DNS failure, timeout, connection reset.
+- **Rejected**: a response was received: 4xx, and 5xx unless you split it out.
+- **Unreachable**: no HTTP response at all: DNS failure, timeout, connection reset.
 
-A sibling service may split this three ways — `Rejected` for 4xx, a separate `ServerError` for
+A sibling service may split this three ways: `Rejected` for 4xx, a separate `ServerError` for
 5xx, `Unreachable` for no response. That is a reasonable refinement, not a mistake. Copy it if a 5xx
 needs different handling from a 4xx; otherwise two buckets are enough.
 
@@ -99,6 +99,6 @@ consecutive runs.
 
 ## Verify framework claims before acting on them
 
-A review comment asserted the token client's form encoding was wrong. It was not — Micronaut uses
+A review comment asserted the token client's form encoding was wrong. It was not; Micronaut uses
 `@Produces` for request encoding, proven with WireMock. Check the framework source or write the
 test; a plausible review comment is not evidence.

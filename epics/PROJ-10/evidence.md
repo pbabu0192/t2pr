@@ -11,15 +11,15 @@ comment totals match returned arrays. <n> attachments identified, not downloaded
 
 ## Architecture and upstream contract
 
-- <contract fact> — <page or file> [fact] (checked <YYYY-MM-DD>)
+- <contract fact> | <page or file> [fact] (checked <YYYY-MM-DD>)
 
 ## Tracker changes that matter
 
-- PROJ-123 <what changed and the decision it overtook> — <comment link> [fact]
+- PROJ-123 <what changed and the decision it overtook> | <comment link> [fact]
 
 ## Implementation and PR evidence
 
-- `example-service` PR <n>: <what it implements> — <path:line at commit> [fact]
+- `example-service` PR <n>: <what it implements> | <path:line at commit> [fact]
 
 ## Remaining source gaps
 

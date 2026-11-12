@@ -32,7 +32,7 @@ keep unresolved points open for a later agent. This personal backlog is separate
 Task and proposal records are agent-only; the user asks an agent to explain them rather than reading
 them. Human-facing exceptions: `learning.md` and `proposal.md`'s Draft section.
 
-- One fact per line, fragments not prose: `<fact> — <path:line | command | URL> [fact|assumption]
+- One fact per line, fragments not prose: `<fact> | <path:line | command | URL> [fact|assumption]
   (checked YYYY-MM-DD)`.
 - Edit in place. Replace superseded lines; never append "Update <date>" blocks. Keep a "was X" note
   only when the old value changed a decision.
@@ -54,7 +54,7 @@ Every session, ticket or not, should leave the workbench knowing more about your
 - Prefer a line in an existing page; a new page still needs the `INDEX.md` bar.
 - Stay inside the context budgets in `scripts/check.sh`; prune stale lines rather than raise a limit.
   Report any budget over 90% in the final message.
-- End the final message with `Workbench: <n> captured` or `Workbench: none — <reason>`.
+- End the final message with `Workbench: <n> captured` or `Workbench: none (<reason>)`.
 
 ## Scope and context
 

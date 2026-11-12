@@ -8,7 +8,7 @@ Functional result types, used instead of unchecked exceptions for expected failu
 
 ## When to use
 
-`Either`/`Try` at integration boundaries — external HTTP, Kafka, Service Bus, ERP — where failure is
+`Either`/`Try` at integration boundaries (external HTTP, Kafka, Service Bus, ERP) where failure is
 an expected outcome the caller must branch on.
 
 Keep throwing for programming errors and genuinely unexpected conditions. Mixing the two is the main

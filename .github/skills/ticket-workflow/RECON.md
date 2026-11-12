@@ -15,7 +15,7 @@ tell the user the repo has graduated, then offer to cut the draft down to a poin
 ## Repository
 
 - ownership, local path, remote and default branch;
-- active instructions and branch/worktree rules — check this repo's `instructions:` and
+- active instructions and branch/worktree rules; check this repo's `instructions:` and
   `branch_pattern:` in `repositories.local.yaml` first;
 - the change surface, and what sits immediately either side of it;
 - build, test, lint and local-run commands verified from repository files.

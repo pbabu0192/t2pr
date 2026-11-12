@@ -24,7 +24,7 @@ The Micronaut guide gives [dependency-resolution commands](micronaut.md#before-p
 Read selected-version source when it decides the design; do not infer availability from a cache
 entry, a matching annotation name or another repo.
 
-- A dependency's explicit version request need not win against `enforcedPlatform`; distinguish ordinary platform constraints, enforced constraints and plugin-added imports before claiming an override worked; a build can declare both an enforced Micronaut platform and a requested App Configuration version — https://docs.gradle.org/9.8.0/userguide/platforms.html#sec:enforced-platform [fact] (checked 2026-11-05)
+- A dependency's explicit version request need not win against `enforcedPlatform`; distinguish ordinary platform constraints, enforced constraints and plugin-added imports before claiming an override worked; a build can declare both an enforced Micronaut platform and a requested App Configuration version | https://docs.gradle.org/9.8.0/userguide/platforms.html#sec:enforced-platform [fact] (checked 2026-11-05)
 
 For each plausible provider record what it gives, what it cannot give, its source and why it was
 rejected. Start with JDK, installed framework/integrations and existing config. Write custom code

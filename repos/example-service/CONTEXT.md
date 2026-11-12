@@ -4,7 +4,7 @@
 
 <One or two lines: what the service is, runtime and framework, what it consumes and publishes.>
 
-## This repo documents itself — read it, don't mirror it
+## This repo documents itself: read it, don't mirror it
 
 These load into agent context automatically and are reviewed on every PR, so they are always more
 current than anything here:
@@ -21,7 +21,7 @@ current than anything here:
 
 Cross-cutting judgement that has no home in a single repo:
 
-- `knowledge/<page>.md` — <what it covers for this repo, e.g. contracts that must stay in step with `example-infra`>
+- `knowledge/<page>.md`: <what it covers for this repo, e.g. contracts that must stay in step with `example-infra`>
 
 ## Known drift
 

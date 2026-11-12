@@ -54,7 +54,7 @@ interceptor outside retry can serve different lifetimes; neither placement is a 
 
 ## Metric names are a published contract
 
-Dashboards and alerts live outside both repos and fail silently when a metric is renamed — the panel
+Dashboards and alerts live outside both repos and fail silently when a metric is renamed; the panel
 just reads zero.
 
 Use a typed enum for operation names, not free-text strings, so the vocabulary cannot drift per call
@@ -125,12 +125,12 @@ breaks the saved search silently [fact]
 
 ## Grilling an observability ticket: check three things by default
 
-1. Dashboard scope must match the feature being asked about, not the whole service — check what the
+1. Dashboard scope must match the feature being asked about, not the whole service; check what the
    tiles actually query against the specific flow in scope.
 2. Alerting is part of observability, not an optional extra. A dashboard-only ticket is incomplete;
    ask whether failure alerting is in scope even if the ticket doesn't say so.
 3. Proactively suggest metric-based alerts alongside log content-match ones. Users may not know
-   metric-threshold alerting is available — survey it and offer it, don't wait to be asked.
+   metric-threshold alerting is available; survey it and offer it, don't wait to be asked.
 
 ## Survey native support first
 

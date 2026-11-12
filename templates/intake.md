@@ -18,7 +18,7 @@
 
 ## Triage
 
-Fast-track eligible only if every row below is Yes, each backed by a checkable citation — file/line,
+Fast-track eligible only if every row below is Yes, each backed by a checkable citation: file/line,
 an exact command and its output, or a named test. A sentence of reasoning is not evidence; a row
 without a citation counts as No. Any No means run Recon and Grill as normal.
 

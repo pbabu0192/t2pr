@@ -9,8 +9,8 @@ of [SKILL.md](SKILL.md) runs normally. Set `phase: shaping` in the proposal, not
 because no task directory exists yet.
 
 1. **Frame**: before anything else, ask the user for context the idea text alone would not carry
-   — the system or repo involved if known, urgency, who raised it, and any related tickets,
-   documents or conversations. Wait for an answer, even "nothing else", before copying
+   (the system or repo involved if known, urgency, who raised it, and any related tickets,
+   documents or conversations). Wait for an answer, even "nothing else", before copying
    `templates/proposal.md` to `proposals/<slug>/proposal.md`, where `<slug>` is a short kebab-case
    name. Anything supporting the idea, exports, pasted documents, screenshots, sits beside it in the
    same directory, same as an epic pack. State in one paragraph what happens today and who it
@@ -45,17 +45,17 @@ because no task directory exists yet.
 
 Use this to investigate a rough idea or question against the codebase before deciding whether it
 deserves a ticket at all. Unlike Shaping, this never creates a ticket and never enters the
-lifecycle — it only produces evidence and a recommendation for a later Shaping pass to act on.
+lifecycle; it only produces evidence and a recommendation for a later Shaping pass to act on.
 
 1. **Frame**: ask the user what idea or question they want explored, why now, and which
    repository if known. Wait for an answer, then copy `templates/research.md` to
    `proposals/<slug>/research.md`, same slug convention as Shaping.
-2. **Investigate**: read the relevant repositories directly — code structure, existing patterns,
-   boundaries and dependent repos — plus `knowledge/`, `external/` and prior tracker history via
+2. **Investigate**: read the relevant repositories directly (code structure, existing patterns,
+   boundaries and dependent repos) plus `knowledge/`, `external/` and prior tracker history via
    the `tracker` skill. Fill the evidence table, labelling every row fact or assumption, and name the
    boundaries and dependencies touched.
-3. **Conclude**: fill the verdict table — whether this is a ticket candidate (with a rough type
-   and one-line scope), not needed, or needs more research — and list the open questions a future
+3. **Conclude**: fill the verdict table: whether this is a ticket candidate (with a rough type
+   and one-line scope), not needed, or needs more research, and list the open questions a future
    ticket would have to answer.
 4. **Stop**: present the research doc and verdict, then stop. Do not copy `templates/proposal.md`,
    run `init-task.sh`, or otherwise start the lifecycle. If the user later decides to pursue it,

@@ -5,11 +5,11 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(dirname "$script_dir")
 
 command -v copilot >/dev/null 2>&1 || {
-  echo "copilot (GitHub Copilot CLI) not found on PATH — install it first" >&2
+  echo "copilot (GitHub Copilot CLI) not found on PATH; install it first" >&2
   exit 1
 }
 command -v acli >/dev/null 2>&1 || command -v gh >/dev/null 2>&1 || {
-  echo "no tracker CLI on PATH — install acli (Jira) or gh (GitHub Issues), then re-run this script" >&2
+  echo "no tracker CLI on PATH; install acli (Jira) or gh (GitHub Issues), then re-run this script" >&2
   exit 1
 }
 
@@ -87,7 +87,7 @@ case "$registry_mode" in
     echo "     related_repositories per repo, and remove any repo you don't work in."
     ;;
   *)
-    echo "  1. repositories.local.yaml already exists — check it still points at your clones"
+    echo "  1. repositories.local.yaml already exists; check it still points at your clones"
     echo "     and has a tracker: block (see repositories.example.yaml)."
     ;;
 esac

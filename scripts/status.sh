@@ -107,8 +107,8 @@ for status in "$tasks_dir"/$sel/status.yaml; do
 done > "$tmp"
 
 # Size TICKET/STATE/PHASE/REPOSITORY to what the data actually needs (floor
-# at the header label), instead of a fixed guess, so NEXT_ACTION — the
-# actionable column — gets whatever width is left over.
+# at the header label), instead of a fixed guess, so NEXT_ACTION (the
+# actionable column) gets whatever width is left over.
 widths=$(awk -F "$fs" '
   { if (length($2) > tw) tw = length($2)
     if (length($3) > sw) sw = length($3)
@@ -194,7 +194,7 @@ if [ -s "$wt_tmp" ]; then
   sort "$wt_tmp" | while IFS="$fs" read -r ticket repo_name branch pr_info wt_path; do
     [ -n "$branch" ] && detail="$branch -> $wt_path" || detail="$wt_path"
     case $pr_info in
-      *MERGED*) detail="$detail ⚠ merged — delete this worktree" ;;
+      *MERGED*) detail="$detail ⚠ merged; delete this worktree" ;;
     esac
     wrapped=$(wrap_text "$wt_detail_width" "$detail")
     printf "%-${wt_ticket_w}s  %-${wt_repo_w}s  %-${wt_pr_w}s  %s\n" \
@@ -247,7 +247,7 @@ for status in "$tasks_dir"/$sel/status.yaml; do
 
   if [ "$state" != "closed" ]; then
     echo "  ALERT $ticket"
-    print_wrapped 10 "PR $merged_pr merged, ticket state is '$state' (phase: $phase) — verify closure"
+    print_wrapped 10 "PR $merged_pr merged, ticket state is '$state' (phase: $phase); verify closure"
     any_alert=1
   fi
 done

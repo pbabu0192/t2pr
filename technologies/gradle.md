@@ -24,7 +24,7 @@ The split exists so `build` stays fast. `acceptanceTest` depends on the packaged
 and always reruns.
 
 **The filters key off the class name, not an annotation.** Name unit tests `*Test` and integration
-tests `*IT`. A test that follows neither convention runs in the wrong task, or silently never runs —
+tests `*IT`. A test that follows neither convention runs in the wrong task, or silently never runs,
 and a passing build will not tell you.
 
 If you add a new naming convention, update the task filters and source-set wiring in the same

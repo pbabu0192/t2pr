@@ -1,6 +1,8 @@
 # t2pr
 
-**t2pr** — agent-driven delivery from idea or ticket to a verified, merged PR, with human gates and team knowledge built in.
+<p align="center"><img src="assets/banner.svg" alt="t2pr: idea or ticket, agent, you approve, verified, merged PR" width="720"></p>
+
+**t2pr**: agent-driven delivery from idea or ticket to a verified, merged PR, with human gates and team knowledge built in.
 
 An AI harness for GitHub Copilot CLI that takes a ticket from rough idea to a verified,
 ready-to-commit change. Every claim is backed by evidence, you approve every step that matters, and
@@ -70,7 +72,7 @@ flowchart TD
     shape -.->|"ticket created"| resume
     epic -.->|"pack ready"| resume
 
-    subgraph planning ["PLANNING — nothing built yet"]
+    subgraph planning ["PLANNING: nothing built yet"]
         resume["1 · Resume\n📄 status.yaml"]
         intake["2 · Intake\nticket, comments, links, parent\n📄 intake.md"]
         recon["3 · Recon\nread owning repo, cite evidence\n📄 evidence.md"]
@@ -85,7 +87,7 @@ flowchart TD
 
     approve == "🛑 approvals.implementation: true" ==> implement
 
-    subgraph delivery ["DELIVERY — code changes now"]
+    subgraph delivery ["DELIVERY: code changes now"]
         implement["7 · Implement\nfresh worktree, approved slices only\n📄 status.yaml (branch)"]
         verify["8 · Verify\nsmallest checks + verify-change\n📄 handoff.md (started)"]
         handoff["9 · Handoff\nchanged files + commit message\nyou commit and push\n📄 handoff.md (final)"]

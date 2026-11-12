@@ -33,7 +33,7 @@ End-to-end proof runs from a self-hosted GitHub runner because it has private ne
 | `build-resource-name` for containers | Rejected | Containers are already namespaced inside the storage account. The account-naming module repeats context and still does not carry the partner or role token cleanly. |
 | Terraform `moved` blocks after removing staging gates | Added, then reverted | Correct when live state has external dependencies. Not worth carrying when staging had no partner DNS, no real partner key, and no data to protect. |
 
-- Current Microsoft guidance requires an event-based Blob trigger for HNS accounts; the chosen shared-key polling path is not a generally supported HNS pattern; authentication success does not resolve that support constraint — https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-storage-blob-trigger#choose-a-blob-storage-trigger-implementation [fact] (checked 2026-11-04)
+- Current Microsoft guidance requires an event-based Blob trigger for HNS accounts; the chosen shared-key polling path is not a generally supported HNS pattern; authentication success does not resolve that support constraint | https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-storage-blob-trigger#choose-a-blob-storage-trigger-implementation [fact] (checked 2026-11-04)
 
 ## Do
 

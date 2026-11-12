@@ -11,14 +11,14 @@ owning repo before relying on any convention below.
 
 Every Azure resource change goes through the owning infrastructure repo. No portal
 edits, no second IaC tool. A portal change that is not in code will be reverted by the next apply,
-and worse, silently — there is no drift detection.
+and worse, silently; there is no drift detection.
 
 **Infra repos in one company can differ.** One may be CI-only, with private-endpoint state a laptop
 cannot reach; another may allow local state access given a cloud login and an allow-listed IP, and
 gate production behind a change-approval record rather than a plain apply. Check which one you are
 in before assuming either.
 
-State lives in a remote AzureRM backend with an empty backend block in code — CI supplies the
+State lives in a remote AzureRM backend with an empty backend block in code; CI supplies the
 resource group, storage account, container and key per environment. Do not add them to the repo.
 
 Environments are separated by **separate state storage accounts plus GitHub Environments**, not
@@ -36,7 +36,7 @@ resource.
 Check what the repo uses as its validation layer, e.g. native `terraform test` (`.tftest.hcl`) with
 no Checkov/tfsec/OPA.
 
-Some compliance ground is covered by convention rather than a scanner — existing tests assert Key
+Some compliance ground is covered by convention rather than a scanner: existing tests assert Key
 Vault references over literals and least-privilege access. If a ticket needs security or compliance
 scanning beyond that, raise it; do not quietly add a new tool.
 
@@ -64,7 +64,7 @@ When tests need alternate JSON loaded through `fileset()`/`file()`, use an isola
 test-specific JSON instead of adding production inputs only for tests.
 
 **State keys are silent.** Where state is split by environment and by stack, initialising against
-the wrong container or key does not error — it operates on the wrong state. If a plan shows
+the wrong container or key does not error; it operates on the wrong state. If a plan shows
 unexpected destroys, check which state you initialised against before reading the configuration.
 
 **A `data` source that reads a data plane fails at plan time when the plan runner has no data-plane
