@@ -1,0 +1,25 @@
+ticket: "{{TICKET}}"
+title: '{{TITLE}}'
+repository: "{{REPOSITORY}}"
+handoff_source: "{{HANDOFF_SOURCE}}"
+phase: intake
+state: in_progress
+updated: "{{DATE}}"
+next_action: Complete ticket intake
+blocked_by: []
+open_decisions: []
+branch: ""
+worktree_path: ""
+approvals:
+  scope:
+    approved: false
+    by: ""
+    at: ""
+  implementation:
+    approved: false
+    by: ""
+    at: ""
+  tracker_mutation:
+    approved: false
+    by: ""
+    at: ""

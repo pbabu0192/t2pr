@@ -1,0 +1,254 @@
+# Agent ticket workbench
+
+An AI harness for GitHub Copilot CLI that takes a ticket from rough idea to a verified,
+ready-to-commit change. Every claim is backed by evidence, you approve every step that matters, and
+each ticket adds to a shared team knowledge layer, so the next session starts smarter.
+
+Works with **Jira** or **GitHub Issues**, across any number of your repositories. This repo holds
+only the workflow and the team's judgement. Application code stays in the repository that owns it.
+
+| You want to... | Read |
+|---|---|
+| Install and run it | [Quick start](#quick-start), then [`PREREQUISITES.md`](PREREQUISITES.md) |
+| Know what each step does and why | [`WORKFLOW.md`](WORKFLOW.md) |
+| Look up a term or a file | [`GLOSSARY.md`](GLOSSARY.md) |
+| See the rules the agent follows | [`AGENTS.md`](AGENTS.md), [`ticket-workflow` skill](.github/skills/ticket-workflow/SKILL.md) |
+
+## Why it exists
+
+A ticket often touches two or three repos. Each one starts the same way: read the ticket and its
+comments, find the owning repo, recall how that repo does things and what the team decided months
+ago, then plan and build. An AI assistant speeds this up, but it starts every session knowing
+nothing and forgets everything at the end.
+
+Copilot CLI already has agents, skills, subagents and worktrees. This repo adds the two missing
+pieces: a **durable ticket state machine** (`tasks/<TICKET>/status.yaml`) and a **place to keep
+judgement** (`knowledge/`, `technologies/`, `external/`, `epics/`).
+
+**The repo always wins.** Nothing here describes how code works: no file paths, class names or
+package layouts, because that rots in weeks. Each repo documents its own code in its `AGENTS.md` and
+`CONTEXT.md`, reviewed in PRs. This workbench keeps the other kind: why one approach beat another,
+what went wrong last time, the traps that are easy to fall into.
+
+> "The mapper lives in `src/.../OrderMapper.java`" belongs in the repo. "A Micronaut HTTP client
+> returns null on a 404 instead of throwing, and that once turned a failure into a recorded
+> success" belongs here.
+
+## How the pieces fit
+
+```mermaid
+flowchart LR
+    you(["You"]) -->|"kickoff PROJ-123"| launcher["scripts/start-ticket.sh\nallow-all + deny list"]
+    launcher --> captain["ticket-captain agent\n(coordinator)"]
+    captain --> skill["ticket-workflow skill\n10-step lifecycle + gates"]
+
+    skill <-->|"read; write only on approval"| tracker[("tracker skill\nJira (acli) or GitHub Issues (gh)")]
+    skill -->|"INDEX.md picks what to load"| kb[("Knowledge layer\nknowledge/ technologies/\nexternal/ epics/")]
+    skill <-->|"status.yaml + records"| tasks[("tasks/&lt;TICKET&gt;/\nlocal, gitignored")]
+    skill -->|"start-work"| wt["Owning repo worktree\napproved slices only"]
+    skill -->|"slice owned elsewhere"| xr["cross-repo-handoff.md\nfresh session in that repo"]
+    wt --> verify["verify-change\nfresh-context verifier"]
+    verify --> you
+    skill -.->|"approved lessons at Close"| kb
+```
+
+## Lifecycle
+
+Ten phases. The first six are **planning** (no code changes). The last four are **delivery**.
+🛑 = human gate: the agent stops, notifies you, and waits.
+
+```mermaid
+flowchart TD
+    start(["kickoff &lt;something&gt;"]) --> keytype{"What did you hand it?"}
+    keytype -- "idea, -s" --> shape["Shaping\nturn the idea into a ticket\n📄 proposal.md\n🛑 approve tracker create"]
+    keytype -- "idea, -x" --> explore["Exploring an idea\nresearch, no ticket\n📄 research.md"]
+    keytype -- "an Epic key" --> epic["Onboarding an epic\nbuild the shared context pack\n📄 epics/&lt;EPIC&gt;/context.md"]
+    keytype -- "a ticket key" --> resume
+
+    shape -.->|"ticket created"| resume
+    epic -.->|"pack ready"| resume
+
+    subgraph planning ["PLANNING — nothing built yet"]
+        resume["1 · Resume\n📄 status.yaml"]
+        intake["2 · Intake\nticket, comments, links, parent\n📄 intake.md"]
+        recon["3 · Recon\nread owning repo, cite evidence\n📄 evidence.md"]
+        grill["4 · Grill\none question at a time\n📄 decisions.md"]
+        design["5 · Design\nslices, risks, validation\n📄 plan.md"]
+        approve["6 · Approve 🛑\nscope + plan\n📄 status.yaml (approvals)"]
+
+        resume --> intake --> recon --> grill
+        grill -- "answer names something to check" --> recon
+        grill -- "no open question left" --> design --> approve
+    end
+
+    approve == "🛑 approvals.implementation: true" ==> implement
+
+    subgraph delivery ["DELIVERY — code changes now"]
+        implement["7 · Implement\nfresh worktree, approved slices only\n📄 status.yaml (branch)"]
+        verify["8 · Verify\nsmallest checks + verify-change\n📄 handoff.md (started)"]
+        handoff["9 · Handoff\nchanged files + commit message\nyou commit and push\n📄 handoff.md (final)"]
+        close["10 · Close 🛑\nafter it lands: retro, learning,\nteardown only on approval\n📄 learning.md"]
+
+        implement -- "plan doesn't hold" --> design
+        implement --> verify --> handoff --> close
+    end
+```
+
+Grill looping back to Recon is normal whenever an answer names something new to check. Shaping and
+epic onboarding are the two ways in before a ticket key exists; exploring an idea never enters the
+lifecycle and stops at a research doc and a verdict. Step-by-step detail: [`WORKFLOW.md`](WORKFLOW.md).
+
+## Quick start
+
+Install the tools and external skills in [`PREREQUISITES.md`](PREREQUISITES.md) first.
+
+```bash
+git clone <this repo> ~/agent-ticket-workbench && cd ~/agent-ticket-workbench
+cp repositories.example.yaml repositories.local.yaml   # or let install.sh generate it
+$EDITOR repositories.local.yaml                         # repos, branch_pattern, tracker:
+./scripts/install.sh [repos_root] [worktrees_root]
+```
+
+In `repositories.local.yaml` (gitignored, paths differ per person):
+
+| Key | What to set |
+|---|---|
+| `tracker:` | `kind: jira` or `kind: github` plus adapter settings; see `repositories.example.yaml` |
+| `repos_root` | Where your clones live (default `~/repos`) |
+| `worktrees_root` | Where ticket worktrees go (default `~/worktrees`); the captain gets read/write here |
+| `repositories.<name>` | `path`, `default_branch`, `branch_pattern`, `instructions` (checked during Recon) |
+
+`install.sh` checks prerequisites and the workbench (`scripts/check.sh`). If the registry is
+missing it asks for both directories, scans for clones and writes it, filling `path` and
+`default_branch`. Then add the aliases it prints and link the PR skill once:
+
+```bash
+alias kickoff='<workbench path>/scripts/start-ticket.sh'
+alias prsum='<workbench path>/scripts/pr-explain.sh'
+ln -sfn <workbench path>/.github/skills/pr-explain ~/.agents/skills/pr-explain
+```
+
+Tracker access: Jira users authenticate `acli` with their own API token (steps in
+`.github/skills/tracker/JIRA.md`); GitHub Issues users need `gh auth login`. Run `/skills reload` in
+any Copilot session that was already open. Re-run `install.sh` any time to revalidate.
+
+Optional: copy [`templates/copilot-instructions.example.md`](templates/copilot-instructions.example.md)
+to `~/.copilot/copilot-instructions.md` and edit it, for global rules that apply in every repo.
+
+## Daily use
+
+| Command | What it does |
+|---|---|
+| `kickoff` | Every open ticket in one table, `waiting_human` and `blocked` first (runs `scripts/status.sh`, no model call) |
+| `kickoff PROJ-123 example-service` | Start or resume a ticket. Drop the repo name inside its clone (read from `origin`); use `unknown` if ownership is open, Recon records it |
+| `kickoff <ticket URL>` / `kickoff '#123'` | A Jira link or GitHub issue number/URL works as well as a key |
+| `kickoff -m <model> -e high PROJ-123` | Override model/effort; defaults in `start-ticket.sh`, or set `KICKOFF_MODEL`, `KICKOFF_EFFORT` |
+| `kickoff -s "<idea>"` | Shape an idea into a ticket in `proposals/<slug>/` |
+| `kickoff -x "<idea>"` | Explore an idea, research doc and verdict, no ticket |
+| `kickoff PROJ-10` (an epic) | Build the epic's shared context pack instead of implementing |
+| `prsum <PR link or number> [level] ["focus"]` | Explain a PR read-only, see below |
+| `./scripts/learnings.sh [keyword]` | Grep past tickets' `learning.md` for a lesson you may have already hit |
+
+`kickoff` opens Copilot CLI in the owning repo, adds this workbench with `--add-dir` so every
+worktree reads the same pack without copying, loads the captain and project skills from this
+checkout, and starts intake. It writes a plan and stops; nothing is built until you approve.
+
+**Shaping** (`-s`): states the problem without a solution; checks it is real (searches the tracker
+for duplicates, reads the epic and sibling tickets, reads the repo), marking every claim fact with a
+source or assumption; decides type, parent, repo and split; grills only on what could change type,
+scope or acceptance criteria; drafts from the team template with tester-runnable criteria; shows
+the draft and stops. Nothing reaches the tracker without approval of that exact action. Existing
+tickets are read for vocabulary, not structure.
+
+**Understanding a PR** (`prsum`, or `/pr-explain` in any session): explains in ASD-STE100
+Simplified Technical English. Level 1 (default) is a walkthrough: gist, logic in run order, what
+each test proves, what to watch. Level 2 also writes a learning note to `tasks/<TICKET>/learning.md`
+or `prs/<repo>-<n>/`. A bare number uses the current clone's `origin`; outside a clone you pick from
+registered repos. You then choose A, a browser page (`prs/<repo>-<n>/explain.html`, diffs behind a
+click, diff2html pinned from jsDelivr, plain diff offline), or B, a VS Code CodeTour (needs
+`vsls-contrib.codetour`). `scripts/pr-visual.py` builds both and stops if the PR changed since it
+was read. Read-only: no code leaves the machine.
+
+## Layout
+
+| Path | Purpose | Shared? |
+|---|---|---|
+| `AGENTS.md` | Workbench rules; loads automatically for an agent here | versioned |
+| `INDEX.md` | Knowledge entry point and load order: load only what the ticket needs | versioned |
+| `GLOSSARY.md`, `WORKFLOW.md` | Terms and files; plain-language step guide | versioned |
+| `.github/agents/ticket-captain.agent.md` | Coordinator profile `kickoff` loads | versioned |
+| `.github/skills/ticket-workflow/` | Lifecycle and phase gates (the authority) | versioned |
+| `.github/skills/tracker/` | Jira or GitHub Issues adapter, ticket body templates | versioned |
+| `.github/skills/pr-explain/` | PR explainer | versioned |
+| `.github/skills/dynatrace-alert-preview/` | Optional Dynatrace-only example: local logs vs Davis alert rules; delete if unused | versioned |
+| `knowledge/` | Cross-cutting lessons: what cost time and why | versioned |
+| `technologies/` | How the team uses each technology: conventions and traps | versioned |
+| `external/<name>.md` | Dated contract for an outside system several repos call | versioned |
+| `epics/<EPIC>/` | Shared context a run of tickets reads | versioned |
+| `repos/<name>/` | Notes for a repo without its own `AGENTS.md` | versioned |
+| `templates/` | Per-ticket record templates | versioned |
+| `scripts/` | `start-ticket.sh`, `pr-explain.sh`, `install.sh`, `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh` | versioned |
+| `improvements/BACKLOG.md` | Prioritised workbench ideas | versioned |
+| `tasks/<TICKET>/` | `status.yaml` resume point + records | local, gitignored |
+| `proposals/<slug>/`, `prs/<repo>-<n>/` | Shaping runs; PR notes with no ticket | local, gitignored |
+| `verify-change/`, `repositories.local.yaml` | Verifier output; your registry | local, gitignored |
+
+`repos/<name>/` has two life stages. Before the repo has its own `AGENTS.md`, it holds a draft
+`AGENTS.md` + `CONTEXT.md` to copy into that repo as a PR. Once that lands, delete the draft
+`AGENTS.md` and cut `CONTEXT.md` down to a pointer: "read the repo's own files", the `knowledge/`
+pages that apply, and any drift the repo keeps on purpose. Never keep a full copy in sync.
+
+### Where a document goes
+
+| Kind | Home | Why |
+|---|---|---|
+| Epic background, wiki pages, BA documents | `epics/<EPIC>/` | A run of tickets shares it |
+| An outside system's contract or API map | `external/<name>.md` | Several repos call it, none owns it |
+| Plan, evidence, decisions, handoff, learning | `tasks/<TICKET>/` | One ticket |
+| PR learning note, no ticket folder | `prs/<repo>-<n>/` | One PR, local-only |
+| Architecture decision record | The repo it constrains | Needs review by the people it binds |
+| A lesson that outlives the epic | `knowledge/` | Applies on the next ticket too |
+
+`knowledge/` records the invariant and the check, never current values. A contract map is all
+current values, so it lives in `external/` with a date; a durable lesson from it goes to
+`knowledge/`. Scope by who owns the thing, not the ticket that made you write it. Record source,
+owner, date pulled and how to regenerate for everything gathered, so staleness is checkable.
+
+## Safety model
+
+| Layer | What it does |
+|---|---|
+| Launcher permissions | `kickoff` and `prsum` start Copilot with `--allow-all` and print a warning. Explicit `--deny-tool` rules still block: `git commit/push/merge`, `git reset --hard`, `git clean -f`, `git branch -D`, `git checkout .`/`restore .`, and destructive `gh` calls (PR close/edit/review, issue create/close/edit, repo delete, workflow run, secret set/delete). `prsum` additionally denies checkout, fetch, pull and PR comment/merge |
+| Filesystem | `--add-dir` gives full read/write to `repos_root`, `worktrees_root` and scratch dirs (no read-only mode exists). Main clones are never edited, only worktrees; that is a behavioural rule, not a permission boundary |
+| Human gates | Stop before: freezing scope and plan; creating or updating tracker issues; starting implementation; changing the owning repo; deleting a worktree |
+| Ownership | Implements only in the owning repo; other repos get a `cross-repo-handoff.md` for a fresh session there |
+| Git | Never commits or pushes. You get one suggested commit message. Creates or merges a PR only when you ask for that PR |
+| Subagents | One bounded question each; return evidence, never broaden scope, mutate the tracker or make product decisions |
+| Notifications | On `waiting_human`/`blocked`: macOS notification (`osascript`; skipped elsewhere), plus an in-pane `herdr` cue when `$HERDR_ENV` is set |
+| Data | `tasks/`, `proposals/`, `prs/`, `verify-change/`, `repositories.local.yaml` stay local. Keep credentials out. Store ticket text, code excerpts and internal links only where your organisation allows; never send them to third-party services without approval |
+
+Use `/remote` when a session must stay reachable from GitHub web or mobile.
+
+## Growing the knowledge layer
+
+Every session should leave the workbench knowing more about your systems. Before its final
+message, the agent proposes reusable findings (a command that worked, where a config or owner
+lives, a dead end) as exact lines for a named page; it writes only what you approve. Rules:
+[`AGENTS.md`](AGENTS.md) "Knowledge capture"; page bar and load order: [`INDEX.md`](INDEX.md).
+
+- **Bar:** a lesson earns a page only if it cost real time, will apply again on a different ticket,
+  and is not already in a repo. Otherwise a line in an existing page, or nowhere.
+- **Cache the question, not the answer:** give the `git grep` that finds today's function name,
+  not the name itself; names change.
+- **Promote:** if `./scripts/learnings.sh` shows a lesson recurring across tickets, promote it into
+  `knowledge/` or `technologies/` by hand. The script only surfaces candidates.
+- **Budgets:** `scripts/check.sh` enforces context budgets (e.g. `AGENTS.md` ≤ 6000 bytes). Prune
+  rather than raise a limit.
+
+Where a new rule belongs depends on what breaks without it:
+
+| Where | Applies | Put it here when a missing rule causes |
+|---|---|---|
+| `~/.copilot/copilot-instructions.md` | Every session, every repo | Irreversible damage anywhere |
+| This workbench | When `ticket-workflow` runs | A wrong answer during ticket work |
+| A repo's own `AGENTS.md` | In that repo, shared via review | Wrong code in that repo |

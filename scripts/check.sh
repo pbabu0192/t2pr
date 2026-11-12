@@ -1,0 +1,376 @@
+#!/bin/sh
+set -eu
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(dirname "$script_dir")
+
+required="
+.github/agents/ticket-captain.agent.md
+.github/skills/ticket-workflow/SKILL.md
+.github/skills/ticket-workflow/RECON.md
+.github/skills/ticket-workflow/SHAPING.md
+.github/skills/ticket-workflow/EPIC.md
+.github/skills/ticket-workflow/EXTERNAL.md
+.github/skills/ticket-workflow/PR-WATCH.md
+.github/skills/tracker/SKILL.md
+.github/skills/tracker/JIRA.md
+.github/skills/tracker/GITHUB.md
+.github/skills/tracker/TICKET-TEMPLATE.md
+.github/skills/tracker/scripts/setup-auth.sh
+.github/skills/tracker/scripts/check-access.sh
+.github/skills/pr-explain/SKILL.md
+templates/status.yaml
+templates/intake.md
+templates/evidence.md
+templates/decisions.md
+templates/plan.md
+templates/handoff.md
+templates/cross-repo-handoff.md
+templates/learning.md
+templates/proposal.md
+templates/epic.md
+scripts/init-task.sh
+scripts/ticket-ref.sh
+scripts/start-ticket.sh
+scripts/register-repos.sh
+scripts/install.sh
+scripts/status.sh
+scripts/learnings.sh
+scripts/pr-explain.sh
+scripts/pr-visual.py
+"
+
+for path in $required; do
+  [ -f "$root/$path" ] || { echo "missing: $path" >&2; exit 1; }
+done
+
+grep -q '^name: ticket-workflow$' "$root/.github/skills/ticket-workflow/SKILL.md" || {
+  echo "bad skill name" >&2; exit 1;
+}
+grep -q '^description: .*Use when ' "$root/.github/skills/ticket-workflow/SKILL.md" || {
+  echo "bad skill description" >&2; exit 1;
+}
+grep -q '^name: ticket-captain$' "$root/.github/agents/ticket-captain.agent.md" || {
+  echo "bad agent name" >&2; exit 1;
+}
+grep -q '^description:' "$root/.github/agents/ticket-captain.agent.md" || {
+  echo "missing agent description" >&2; exit 1;
+}
+grep -q '^name: tracker$' "$root/.github/skills/tracker/SKILL.md" || {
+  echo "bad tracker skill name" >&2; exit 1;
+}
+grep -q '^name: pr-explain$' "$root/.github/skills/pr-explain/SKILL.md" || {
+  echo "bad pr-explain skill name" >&2; exit 1;
+}
+[ ! -e "$root/skills/ticket-workflow/SKILL.md" ] || {
+  echo "ticket-workflow must live in .github/skills" >&2; exit 1;
+}
+[ ! -e "$root/skills/tracker/SKILL.md" ] || {
+  echo "tracker must live in .github/skills" >&2; exit 1;
+}
+if grep -q '{{WORKBENCH_PATH}}' "$root/.github/agents/ticket-captain.agent.md" \
+  "$root/.github/skills/ticket-workflow/SKILL.md"; then
+  echo "checkout paths must be provided at kickoff, not install time" >&2
+  exit 1
+fi
+[ -z "$(grep -E 'COPILOT_(AGENT|SKILL)_DIR|\.copilot/(agents|skills)|WORKBENCH_PATH' "$root/scripts/install.sh" || true)" ] || {
+  echo "install.sh must not install or rewrite agents and skills" >&2; exit 1;
+}
+for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh; do
+  [ -x "$root/$f" ] || { echo "$f is not executable" >&2; exit 1; }
+done
+
+tmp_root=${TMPDIR:-/tmp}
+tmp_root=${tmp_root%/}
+tmp=$tmp_root/agent-ticket-workbench-check-$$
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+mkdir -p "$tmp"
+cp -R "$root/templates" "$root/scripts" "$tmp/"
+"$tmp/scripts/init-task.sh" PROJ-999 unknown "Handle 'orders' & returns" >/dev/null
+grep -q 'ticket: "PROJ-999"' "$tmp/tasks/PROJ-999/status.yaml"
+grep -q 'tracker_ref: "PROJ-999"' "$tmp/tasks/PROJ-999/status.yaml"
+grep -q "title: 'Handle ''orders'' & returns'" "$tmp/tasks/PROJ-999/status.yaml"
+grep -q "# PROJ-999 - Handle 'orders' & returns" "$tmp/tasks/PROJ-999/intake.md"
+
+# Ticket refs: Jira keys and URLs, GitHub #n, owner/repo#n and issue URLs map to one task folder.
+check_ref() {
+  got=$("$tmp/scripts/ticket-ref.sh" "$1" | tr '\t' ' ') && [ "$got" = "$2" ] || {
+    echo "ticket-ref.sh $1 gave '$got', want '$2'" >&2
+    exit 1
+  }
+}
+check_ref proj-12 'PROJ-12 PROJ-12'
+check_ref 'https://example.atlassian.net/browse/PROJ-12?focus=1' 'PROJ-12 PROJ-12'
+check_ref 'https://example.atlassian.net/browse/GH-10' 'GH-10 GH-10'
+check_ref 'a/web#17' 'A--WEB-17 a/web#17'
+check_ref 'b/web#17' 'B--WEB-17 b/web#17'
+check_ref 'a-b/c#17' 'A-B--C-17 a-b/c#17'
+check_ref 'a/b-c#17' 'A--B-C-17 a/b-c#17'
+check_ref '#12' 'GH-12 #12'
+check_ref gh-12 'GH-12 #12'
+check_ref 'o/example-service#34' 'O--EXAMPLE-SERVICE-34 o/example-service#34'
+check_ref 'https://github.com/o/r.js/issues/56#issuecomment-1' 'O--R.JS-56 o/r.js#56'
+for bad in 'o/r#abc' '#1a' 'https://github.com/o/r/pull/5' 'an idea'; do
+  if "$tmp/scripts/ticket-ref.sh" "$bad" >/dev/null 2>&1; then
+    echo "ticket-ref.sh must reject '$bad'" >&2
+    exit 1
+  fi
+done
+"$tmp/scripts/init-task.sh" 'https://github.com/o/example-service/issues/34' unknown "GitHub issue" >/dev/null
+grep -q 'ticket: "O--EXAMPLE-SERVICE-34"' "$tmp/tasks/O--EXAMPLE-SERVICE-34/status.yaml" &&
+  grep -q 'tracker_ref: "o/example-service#34"' "$tmp/tasks/O--EXAMPLE-SERVICE-34/status.yaml" || {
+  echo "init-task.sh must map a GitHub issue URL to its task folder and keep the ref" >&2
+  exit 1
+}
+[ "$("$tmp/scripts/ticket-ref.sh" o--example-service-34 "$tmp" | cut -f2)" = 'o/example-service#34' ] || {
+  echo "ticket-ref.sh must resolve an existing task folder to its saved tracker_ref" >&2
+  exit 1
+}
+printf 'tracker:\n  kind: "jira"\n' >"$tmp/repositories.local.yaml"
+[ "$("$tmp/scripts/ticket-ref.sh" gh-12 "$tmp" | cut -f2)" = 'GH-12' ] || {
+  echo "ticket-ref.sh must read a quoted tracker kind" >&2
+  exit 1
+}
+rm "$tmp/repositories.local.yaml"
+if "$tmp/scripts/init-task.sh" 'o/r#abc' unknown "Bad" >/dev/null 2>&1; then
+  echo "init-task.sh must reject a malformed GitHub ref" >&2
+  exit 1
+fi
+
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -s "shape 'this' & that" | grep -q 'Shape a ticket'
+shape_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -s "shape 'this' & that" 2>&1)
+printf '%s\n' "$shape_out" | grep -Fq -- "Workbench checkout: $tmp" || {
+  echo "start-ticket.sh must pass the workbench checkout for shaping" >&2
+  exit 1
+}
+printf '%s\n' "$shape_out" | grep -Fq -- ' --allow-all ' &&
+  printf '%s\n' "$shape_out" | grep -Fq -- 'WARNING: --allow-all removes confirmation prompts' || {
+  echo "start-ticket.sh must enable and warn about allow-all for ideas" >&2
+  exit 1
+}
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -x "explore 'this' & that" | grep -q 'Explore this idea' || {
+  echo "start-ticket.sh -x must explore, not shape" >&2
+  exit 1
+}
+if "$tmp/scripts/start-ticket.sh" "idea with no mode flag" >/dev/null 2>&1; then
+  echo "start-ticket.sh must require -s or -x for an idea" >&2
+  exit 1
+fi
+if COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-998 >/dev/null 2>&1; then
+  echo "start-ticket.sh must fail without a registry" >&2
+  exit 1
+fi
+
+mkdir -p "$tmp/repo-clones/example-service" "$tmp/wt-root"
+cat > "$tmp/repositories.local.yaml" << EOF
+repos_root: $tmp/repo-clones   # optional; per-repo path: can be relative to this, or absolute to override
+worktrees_root: $tmp/wt-root
+
+repositories:
+  example-service:
+    path: example-service   # relative to repos_root, or an absolute path elsewhere
+    default_branch: main
+EOF
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1 | grep -q "does not exist" && {
+  echo "start-ticket.sh must strip inline # comments from repositories.local.yaml" >&2
+  exit 1
+}
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1 | grep -q -- "--add-dir $tmp/repo-clones" || {
+  echo "start-ticket.sh must add-dir repos_root" >&2
+  exit 1
+}
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1 | grep -q -- "--add-dir $tmp/wt-root" || {
+  echo "start-ticket.sh must add-dir worktrees_root" >&2
+  exit 1
+}
+launch_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1)
+printf '%s\n' "$launch_out" | grep -Fq -- "--add-dir $tmp" || {
+  echo "start-ticket.sh must add-dir the workbench checkout" >&2
+  exit 1
+}
+printf '%s\n' "$launch_out" | grep -Fq -- "Workbench checkout: $tmp" || {
+  echo "start-ticket.sh must pass the workbench checkout for tickets" >&2
+  exit 1
+}
+gh_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" 'https://github.com/o/example-service/issues/7' example-service 2>&1)
+printf '%s\n' "$gh_out" | grep -Fq 'Handle O--EXAMPLE-SERVICE-7 (tracker ref o/example-service#7).' || {
+  echo "start-ticket.sh must launch a GitHub issue URL as its task folder and ref" >&2
+  exit 1
+}
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" '#7' example-service 2>&1 | grep -Fq 'Handle GH-7 (tracker ref #7).' || {
+  echo "start-ticket.sh must launch #n as GH-n" >&2
+  exit 1
+}
+printf '%s\n' "$launch_out" | grep -Fq -- ' --allow-all ' &&
+  printf '%s\n' "$launch_out" | grep -Fq -- 'WARNING: --allow-all removes confirmation prompts' &&
+  printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(git push:*)' || {
+  echo "start-ticket.sh must enable and warn about allow-all while retaining explicit denies" >&2
+  exit 1
+}
+rm -f "$tmp/repositories.local.yaml"
+
+mkdir -p "$tmp/scan-root/real-repo" "$tmp/scan-root/fake-workbench/.github/skills/ticket-workflow" "$tmp/scan-root/fake-workbench/scripts"
+git init -q "$tmp/scan-root/real-repo"
+git init -q "$tmp/scan-root/fake-workbench"
+touch "$tmp/scan-root/fake-workbench/.github/skills/ticket-workflow/SKILL.md" "$tmp/scan-root/fake-workbench/scripts/start-ticket.sh"
+register_out=$("$tmp/scripts/register-repos.sh" "$tmp/scan-root")
+printf '%s\n' "$register_out" | grep -q '^  real-repo:' || {
+  echo "register-repos.sh must list a real git clone" >&2
+  exit 1
+}
+if printf '%s\n' "$register_out" | grep -q 'fake-workbench'; then
+  echo "register-repos.sh must skip a clone of the workbench itself" >&2
+  exit 1
+fi
+
+"$tmp/scripts/init-task.sh" PROJ-997 unknown "Second test ticket" >/dev/null
+sed 's/^state: in_progress/state: blocked/' "$tmp/tasks/PROJ-997/status.yaml" > "$tmp/tasks/PROJ-997/status.yaml.new"
+mv "$tmp/tasks/PROJ-997/status.yaml.new" "$tmp/tasks/PROJ-997/status.yaml"
+printf '\nSomething learned.\n' >> "$tmp/tasks/PROJ-997/learning.md"
+
+status_out=$("$tmp/scripts/status.sh")
+first_ticket=$(printf '%s\n' "$status_out" | sed -n '2p' | awk '{print $1}')
+[ "$first_ticket" = "PROJ-997" ] || {
+  echo "status.sh must sort blocked before in_progress" >&2
+  exit 1
+}
+status_out=$("$tmp/scripts/status.sh" 'o/example-service#34')
+printf '%s\n' "$status_out" | grep -q '^O--EXAMPLE-SERVICE-34 ' &&
+  ! printf '%s\n' "$status_out" | grep -q '^PROJ-99' || {
+  echo "status.sh <ref> must show only that ticket" >&2
+  exit 1
+}
+
+learnings_out=$("$tmp/scripts/learnings.sh")
+printf '%s\n' "$learnings_out" | grep -q '### PROJ-997' || {
+  echo "learnings.sh missed a ticket with real content" >&2
+  exit 1
+}
+if printf '%s\n' "$learnings_out" | grep -q '### PROJ-999'; then
+  echo "learnings.sh must skip an untouched learning.md" >&2
+  exit 1
+fi
+
+filtered_out=$("$tmp/scripts/learnings.sh" nonexistent-keyword-xyz)
+if printf '%s\n' "$filtered_out" | grep -q '### PROJ-997'; then
+  echo "learnings.sh keyword filter must exclude non-matching tickets" >&2
+  exit 1
+fi
+filtered_out=$("$tmp/scripts/learnings.sh" learned)
+printf '%s\n' "$filtered_out" | grep -q '### PROJ-997' || {
+  echo "learnings.sh keyword filter must include matching tickets" >&2
+  exit 1
+}
+
+pr_out=$(COPILOT_BIN=echo "$tmp/scripts/pr-explain.sh" https://github.com/o/r/pull/42/files 2 focus on tests 2>&1)
+printf '%s\n' "$pr_out" | grep -Fq 'pr-explain skill on o/r#42 at level 2. Instructions: focus on tests' || {
+  echo "pr-explain.sh must parse a PR URL, level and instructions" >&2
+  exit 1
+}
+printf '%s\n' "$pr_out" | grep -Fq -- ' --allow-all ' &&
+  printf '%s\n' "$pr_out" | grep -Fq -- 'WARNING: --allow-all removes confirmation prompts' &&
+  printf '%s\n' "$pr_out" | grep -Fq -- '--deny-tool shell(git push:*)' || {
+  echo "pr-explain.sh must enable and warn about allow-all while retaining explicit denies" >&2
+  exit 1
+}
+git init -q "$tmp/pr-clone"
+git -C "$tmp/pr-clone" remote add origin git@github.com:o/clone.git
+pr_out=$(cd "$tmp/pr-clone" && COPILOT_BIN=echo "$tmp/scripts/pr-explain.sh" '#7')
+printf '%s\n' "$pr_out" | grep -Fq 'pr-explain skill on o/clone#7.' || {
+  echo "pr-explain.sh must resolve a bare number from the cwd origin" >&2
+  exit 1
+}
+git -C "$tmp/pr-clone" remote set-url origin /some/local.bundle
+if (cd "$tmp/pr-clone" && COPILOT_BIN=echo "$tmp/scripts/pr-explain.sh" 7 >/dev/null 2>&1 < /dev/null); then
+  echo "pr-explain.sh must reject a non-GitHub origin with no registry" >&2
+  exit 1
+fi
+mkdir -p "$tmp/pick-root" "$tmp/fake-bin"
+git init -q "$tmp/pick-root/svc-a"
+git -C "$tmp/pick-root/svc-a" remote add origin https://github.com/o/svc-a.git
+git init -q "$tmp/pick-root/svc-b"
+git -C "$tmp/pick-root/svc-b" remote add origin git@github.com:o/svc-b.git
+printf 'repos_root: %s\n\nrepositories:\n  svc-a:\n    path: svc-a\n  svc-b:\n    path: svc-b\n' "$tmp/pick-root" > "$tmp/repositories.local.yaml"
+printf '#!/bin/sh\ncase "$*" in *o/svc-b*) echo "Fix retries (merged)" ;; *) exit 1 ;; esac\n' > "$tmp/fake-bin/gh"
+chmod +x "$tmp/fake-bin/gh"
+pick_out=$(cd "$tmp/pr-clone" && printf '\n' | PATH="$tmp/fake-bin:$PATH" COPILOT_BIN=echo "$tmp/scripts/pr-explain.sh" 7 2>&1)
+printf '%s\n' "$pick_out" | grep -Fq 'Fix retries (merged)' && printf '%s\n' "$pick_out" | grep -Fq 'pr-explain skill on o/svc-b#7.' || {
+  echo "pr-explain.sh must list PR titles and default to the only repo that has the PR" >&2
+  printf '%s\n' "$pick_out" >&2
+  exit 1
+}
+rm -f "$tmp/repositories.local.yaml"
+if COPILOT_BIN=echo "$tmp/scripts/pr-explain.sh" o/r#abc >/dev/null 2>&1; then
+  echo "pr-explain.sh must reject a non-numeric PR" >&2
+  exit 1
+fi
+
+mkdir -p "$tmp/visual-bin" "$tmp/visual"
+cat > "$tmp/visual-bin/gh" <<'EOF'
+#!/bin/sh
+case "$*" in
+  'pr diff'*) printf 'diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1,2 +1,2 @@\n class A {\n-  int x;\n+  int y;\n' ;;
+  'pr view'*) echo abc123 ;;
+  *'contents/A.java?ref=abc123') printf 'class A {\n  int y;\n}\n' ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$tmp/visual-bin/gh"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/visual-bin/code"
+chmod +x "$tmp/visual-bin/code"
+printf '{"repo":"o/r","number":5,"head":"abc123","title":"T","gist":"G","diagram":"a --> b","extra":"- D1","steps":[{"title":"S","file":"A.java","line":2,"note":"N","hunks":["int y"]},{"title":"U","file":"A.java","line":1,"note":"N","show":[1,3]}]}' > "$tmp/visual/steps.json"
+PATH="$tmp/visual-bin:$PATH" "$tmp/scripts/pr-visual.py" "$tmp/visual/steps.json" none >/dev/null &&
+  grep -Fq '<pre>diff --git' "$tmp/visual/explain.html" && grep -Fq '+  int y;' "$tmp/visual/explain.html" &&
+  grep -Fq 'a --&gt; b' "$tmp/visual/explain.html" && grep -Fq '<li>D1' "$tmp/visual/explain.html" &&
+  grep -Fq 'https://github.com/o/r/blob/abc123/A.java#L2' "$tmp/visual/explain.html" &&
+  [ ! -e "$tmp/visual/.tours" ] || {
+  echo "pr-visual.py page must hold plain diffs, links and extra points, and skip the tour" >&2
+  exit 1
+}
+PATH="$tmp/visual-bin:$PATH" "$tmp/scripts/pr-visual.py" "$tmp/visual/steps.json" b >/dev/null &&
+  grep -Fq '"contents": "class A {\n  int y;\n}\n"' "$tmp/visual/.tours/pr.tour" || {
+  echo "pr-visual.py b must write a tour with head contents" >&2
+  exit 1
+}
+sed 's/int y"/no such hunk"/' "$tmp/visual/steps.json" > "$tmp/visual/bad.json"
+if PATH="$tmp/visual-bin:$PATH" "$tmp/scripts/pr-visual.py" "$tmp/visual/bad.json" none >/dev/null 2>&1; then
+  echo "pr-visual.py must fail when no hunk matches" >&2
+  exit 1
+fi
+sed 's/abc123/old999/' "$tmp/visual/steps.json" > "$tmp/visual/moved.json"
+if PATH="$tmp/visual-bin:$PATH" "$tmp/scripts/pr-visual.py" "$tmp/visual/moved.json" none >/dev/null 2>&1; then
+  echo "pr-visual.py must fail when the PR head moved" >&2
+  exit 1
+fi
+
+noarg_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh")
+printf '%s\n' "$noarg_out" | grep -q 'PROJ-997' || {
+  echo "start-ticket.sh with no arguments must show status.sh output" >&2
+  exit 1
+}
+
+# Context budgets: these files load into sessions, so growth costs every session. Prune before raising.
+over_budget() {
+  printf 'context budget: %s is %s, limit %s; prune before adding\n' "$1" "$2" "$3" >&2
+  budget_failed=1
+}
+budget_failed=0
+size=$(wc -c < "$root/AGENTS.md" | tr -d ' ')
+[ "$size" -le 6000 ] || over_budget AGENTS.md "$size bytes" 6000
+for f in "$root"/.github/skills/*/*.md; do
+  size=$(wc -c < "$f" | tr -d ' ')
+  [ "$size" -le 15000 ] || over_budget "${f#$root/}" "$size bytes" 15000
+done
+size=$(cat "$root"/.github/skills/*/SKILL.md "$root"/.github/agents/*.md | grep '^description:' | wc -c | tr -d ' ')
+[ "$size" -le 2000 ] || over_budget "skill/agent descriptions" "$size bytes" 2000
+for f in "$root"/knowledge/*.md; do
+  lines=$(wc -l < "$f" | tr -d ' ')
+  [ "$lines" -le 160 ] || over_budget "${f#$root/}" "$lines lines" 160
+done
+global="$HOME/.copilot/copilot-instructions.md"
+if [ -f "$global" ] && [ "$(wc -c < "$global")" -gt 20000 ]; then
+  echo "warning: $global is $(wc -c < "$global") bytes, over 20000; it loads into every session" >&2
+fi
+[ "$budget_failed" -eq 0 ] || exit 1
+
+echo "workbench checks passed"
