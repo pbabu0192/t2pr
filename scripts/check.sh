@@ -82,7 +82,7 @@ done
 
 tmp_root=${TMPDIR:-/tmp}
 tmp_root=${tmp_root%/}
-tmp=$tmp_root/agent-ticket-workbench-check-$$
+tmp=$tmp_root/t2pr-check-$$
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp"
 cp -R "$root/templates" "$root/scripts" "$tmp/"

@@ -93,7 +93,7 @@ command -v gh >/dev/null 2>&1 && gh_available=1
 # to it (e.g. an empty branch shifts every later column left by one). Use
 # the unit-separator byte instead; it's never whitespace and never collapsed.
 fs=$(printf '\037')
-tmp=${TMPDIR:-/tmp}/agent-ticket-workbench-status-$$
+tmp=${TMPDIR:-/tmp}/t2pr-status-$$
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 
 for status in "$tasks_dir"/$sel/status.yaml; do
@@ -144,7 +144,7 @@ done
 echo
 echo "Worktrees:"
 
-wt_tmp=${TMPDIR:-/tmp}/agent-ticket-workbench-worktrees-$$
+wt_tmp=${TMPDIR:-/tmp}/t2pr-worktrees-$$
 : > "$wt_tmp"
 trap 'rm -f "$tmp" "$wt_tmp"' EXIT HUP INT TERM
 

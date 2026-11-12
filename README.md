@@ -1,4 +1,6 @@
-# Agent ticket workbench
+# t2pr
+
+**t2pr** — agent-driven delivery from idea or ticket to a verified, merged PR, with human gates and team knowledge built in.
 
 An AI harness for GitHub Copilot CLI that takes a ticket from rough idea to a verified,
 ready-to-commit change. Every claim is backed by evidence, you approve every step that matters, and
@@ -103,7 +105,7 @@ lifecycle and stops at a research doc and a verdict. Step-by-step detail: [`WORK
 Install the tools and external skills in [`PREREQUISITES.md`](PREREQUISITES.md) first.
 
 ```bash
-git clone <this repo> ~/agent-ticket-workbench && cd ~/agent-ticket-workbench
+git clone <this repo> ~/t2pr && cd ~/t2pr
 cp repositories.example.yaml repositories.local.yaml   # or let install.sh generate it
 $EDITOR repositories.local.yaml                         # repos, branch_pattern, tracker:
 ./scripts/install.sh [repos_root] [worktrees_root]
