@@ -64,7 +64,7 @@ read this pack instead of re-deriving it.
 
 ## Planning: Resume through Approve, nothing built yet
 
-**1 · Resume.** Reads `tasks/<TICKET>/status.yaml` and everything it references. That's the whole
+**1 · Resume.** Reads `tasks/<TICKET>/<REPO>/status.yaml` and everything it references. That's the whole
 resumability story: come back three days later, point the agent at the ticket, and it picks up
 exactly where it stopped instead of re-asking what's already settled. If the file doesn't exist yet,
 it pulls the ticket summary from the tracker and runs `init-task.sh` to create it.

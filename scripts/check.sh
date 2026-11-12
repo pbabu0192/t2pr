@@ -88,9 +88,9 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp"
 cp -R "$root/templates" "$root/scripts" "$tmp/"
 "$tmp/scripts/init-task.sh" PROJ-999 unknown "Handle 'orders' & returns" >/dev/null
-grep -q 'ticket: "PROJ-999"' "$tmp/tasks/PROJ-999/status.yaml"
-grep -q 'tracker_ref: "PROJ-999"' "$tmp/tasks/PROJ-999/status.yaml"
-grep -q "title: 'Handle ''orders'' & returns'" "$tmp/tasks/PROJ-999/status.yaml"
+grep -q 'ticket: "PROJ-999"' "$tmp/tasks/PROJ-999/unknown/status.yaml"
+grep -q 'tracker_ref: "PROJ-999"' "$tmp/tasks/PROJ-999/unknown/status.yaml"
+grep -q "title: 'Handle ''orders'' & returns'" "$tmp/tasks/PROJ-999/unknown/status.yaml"
 grep -q "# PROJ-999 - Handle 'orders' & returns" "$tmp/tasks/PROJ-999/intake.md"
 
 # Ticket refs: Jira keys and URLs, GitHub #n, owner/repo#n and issue URLs map to one task folder.
@@ -118,8 +118,8 @@ for bad in 'o/r#abc' '#1a' 'https://github.com/o/r/pull/5' 'an idea'; do
   fi
 done
 "$tmp/scripts/init-task.sh" 'https://github.com/o/example-service/issues/34' unknown "GitHub issue" >/dev/null
-grep -q 'ticket: "O--EXAMPLE-SERVICE-34"' "$tmp/tasks/O--EXAMPLE-SERVICE-34/status.yaml" &&
-  grep -q 'tracker_ref: "o/example-service#34"' "$tmp/tasks/O--EXAMPLE-SERVICE-34/status.yaml" || {
+grep -q 'ticket: "O--EXAMPLE-SERVICE-34"' "$tmp/tasks/O--EXAMPLE-SERVICE-34/unknown/status.yaml" &&
+  grep -q 'tracker_ref: "o/example-service#34"' "$tmp/tasks/O--EXAMPLE-SERVICE-34/unknown/status.yaml" || {
   echo "init-task.sh must map a GitHub issue URL to its task folder and keep the ref" >&2
   exit 1
 }
@@ -225,11 +225,34 @@ if printf '%s\n' "$register_out" | grep -q 'fake-workbench'; then
 fi
 
 "$tmp/scripts/init-task.sh" PROJ-997 unknown "Second test ticket" >/dev/null
-sed 's/^state: in_progress/state: blocked/' "$tmp/tasks/PROJ-997/status.yaml" > "$tmp/tasks/PROJ-997/status.yaml.new"
-mv "$tmp/tasks/PROJ-997/status.yaml.new" "$tmp/tasks/PROJ-997/status.yaml"
+sed 's/^state: in_progress/state: blocked/' "$tmp/tasks/PROJ-997/unknown/status.yaml" > "$tmp/tasks/PROJ-997/unknown/status.yaml.new"
+mv "$tmp/tasks/PROJ-997/unknown/status.yaml.new" "$tmp/tasks/PROJ-997/unknown/status.yaml"
 printf '\nSomething learned.\n' >> "$tmp/tasks/PROJ-997/learning.md"
+"$tmp/scripts/init-task.sh" PROJ-997 other-repo "Renamed title" >/dev/null
+[ -f "$tmp/tasks/PROJ-997/other-repo/plan.md" ] && [ ! -e "$tmp/tasks/PROJ-997/other-repo/intake.md" ] &&
+  grep -q 'Second test ticket' "$tmp/tasks/PROJ-997/intake.md" &&
+  grep -q 'Something learned' "$tmp/tasks/PROJ-997/learning.md" || {
+  echo "init-task.sh must add a repo folder and keep the shared ticket files" >&2
+  exit 1
+}
+if "$tmp/scripts/init-task.sh" PROJ-997 other-repo "Again" >/dev/null 2>&1; then
+  echo "init-task.sh must refuse an existing repo folder" >&2
+  exit 1
+fi
+mkdir -p "$tmp/tasks/PROJ-995"
+printf 'ticket: "PROJ-995"\nrepository: "flat-repo"\nstate: closed\n' > "$tmp/tasks/PROJ-995/status.yaml"
+if "$tmp/scripts/init-task.sh" PROJ-995 flat-repo "Flat" >/dev/null 2>&1; then
+  echo "init-task.sh must refuse a repo that already has a flat task" >&2
+  exit 1
+fi
 
 status_out=$("$tmp/scripts/status.sh")
+for row in 'PROJ-997.*other-repo' 'PROJ-995.*flat-repo'; do
+  printf '%s\n' "$status_out" | grep -q "$row" || {
+    echo "status.sh must list nested and flat tasks: $row" >&2
+    exit 1
+  }
+done
 first_ticket=$(printf '%s\n' "$status_out" | sed -n '2p' | awk '{print $1}')
 [ "$first_ticket" = "PROJ-997" ] || {
   echo "status.sh must sort blocked before in_progress" >&2

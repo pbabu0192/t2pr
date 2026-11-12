@@ -13,6 +13,10 @@ repository=$2
 title=$3
 handoff_source=${4:-}
 
+case "$repository" in
+  ''|.*|*/*) echo "invalid repository: $repository" >&2; exit 2 ;;
+esac
+
 case "$title" in
   *'
 '*) echo "title must be one line" >&2; exit 2 ;;
@@ -26,11 +30,17 @@ parsed=$("$script_dir/ticket-ref.sh" "$1" "$root") || {
 }
 ticket=${parsed%%	*}
 tracker_ref=${parsed#*	}
-target="$root/tasks/$ticket"
+ticket_dir="$root/tasks/$ticket"
+# Ticket-level files are shared by every repo folder under the ticket.
+target="$ticket_dir/$repository"
 registry="$root/repositories.local.yaml"
 
 if [ -e "$target" ]; then
   echo "task already exists: $target" >&2
+  exit 1
+fi
+if [ -f "$ticket_dir/status.yaml" ] && grep -q "^repository: \"$repository\"" "$ticket_dir/status.yaml"; then
+  echo "task already exists (flat layout): $ticket_dir" >&2
   exit 1
 fi
 
@@ -46,9 +56,9 @@ if [ -n "$handoff_source" ] && [ ! -f "$root/$handoff_source" ]; then
   exit 2
 fi
 
-tmp="$root/tasks/.$ticket.tmp.$$"
+tmp="$root/tasks/.$ticket.$repository.tmp.$$"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-mkdir -p "$tmp"
+mkdir -p "$tmp/repo"
 date_value=$(date '+%Y-%m-%d')
 escaped_ticket=$(printf '%s' "$ticket" | sed 's/[\/&\\]/\\&/g')
 escaped_repository=$(printf '%s' "$repository" | sed 's/[\/&\\]/\\&/g')
@@ -60,6 +70,12 @@ escaped_handoff_source=$(printf '%s' "$handoff_source" | sed 's/[\/&\\]/\\&/g')
 escaped_tracker_ref=$(printf '%s' "$tracker_ref" | sed 's/[\/&\\]/\\&/g')
 
 for template in status.yaml intake.md evidence.md decisions.md plan.md handoff.md cross-repo-handoff.md learning.md; do
+  case $template in
+    intake.md|decisions.md|learning.md)
+      [ -e "$ticket_dir/$template" ] && continue
+      out="$tmp/$template" ;;
+    *) out="$tmp/repo/$template" ;;
+  esac
   escaped_title=$escaped_markdown_title
   [ "$template" = "status.yaml" ] && escaped_title=$escaped_yaml_title
   sed \
@@ -69,14 +85,19 @@ for template in status.yaml intake.md evidence.md decisions.md plan.md handoff.m
     -e "s/{{TITLE}}/$escaped_title/g" \
     -e "s/{{HANDOFF_SOURCE}}/$escaped_handoff_source/g" \
     -e "s/{{TRACKER_REF}}/$escaped_tracker_ref/g" \
-    "$root/templates/$template" > "$tmp/$template"
+    "$root/templates/$template" > "$out"
 done
-if ! grep -q '^tracker_ref:' "$tmp/status.yaml"; then
+if ! grep -q '^tracker_ref:' "$tmp/repo/status.yaml"; then
   awk -v ref="$tracker_ref" '{ print } /^ticket:/ { print "tracker_ref: \"" ref "\"" }' \
-    "$tmp/status.yaml" > "$tmp/status.yaml.new"
-  mv "$tmp/status.yaml.new" "$tmp/status.yaml"
+    "$tmp/repo/status.yaml" > "$tmp/repo/status.yaml.new"
+  mv "$tmp/repo/status.yaml.new" "$tmp/repo/status.yaml"
 fi
 
-mv "$tmp" "$target"
+mkdir -p "$ticket_dir"
+for shared in "$tmp"/*.md; do
+  [ -f "$shared" ] && mv "$shared" "$ticket_dir/"
+done
+mv "$tmp/repo" "$target"
+rm -rf "$tmp"
 trap - EXIT HUP INT TERM
 echo "created: $target"

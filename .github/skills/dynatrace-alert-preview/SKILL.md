@@ -41,13 +41,13 @@ Report-only env vars: `GRAFANA_URL` (default `http://localhost:3000`), `EMAIL_EN
 
 1. Rules source: `main` or a rules-repo PR number.
 2. Scenarios to run, each with its expected alert (or `none`).
-3. Output dir. Default: `tasks/<TICKET>/alert-preview/` (gitignored).
+3. Output dir. Default: `tasks/<TICKET>/<REPO>/alert-preview/` (gitignored).
 
 ## Workflow
 
 ```
 S=.github/skills/dynatrace-alert-preview/scripts
-OUT=tasks/<TICKET>/alert-preview
+OUT=tasks/<TICKET>/<REPO>/alert-preview
 ```
 
 1. Check the stack: curl your app's health endpoint and `curl -sf localhost:3000/api/health`. If

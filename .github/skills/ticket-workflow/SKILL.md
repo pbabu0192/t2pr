@@ -25,7 +25,10 @@ Pick the mode from what the user brings, and read its file before acting:
 Legal phases: `shaping`, `intake`, `recon`, `grill`, `design`, `plan_break`, `approval`,
 `implementation`, `verification`, `handoff`, `closure`. Legal states: `in_progress`, `waiting_human`, `blocked`,
 `handed_off`, `landed`, `closed`. Before every stop, update `phase`, `state`, `next_action`,
-`blocked_by` and `open_decisions`. When `state` becomes `waiting_human` or `blocked`, notify: run
+`blocked_by` and `open_decisions`.
+Task layout: `intake.md`, `decisions.md`, `learning.md` and `map/` sit in `tasks/<TICKET>/`, shared
+by every repo; the rest sits in `tasks/<TICKET>/<REPO>/`, `<REPO>` as registered. Older tasks are
+flat; read them as they are. Rename `unknown/` once the owning repo is known. When `state` becomes `waiting_human` or `blocked`, notify: run
 `osascript -e 'display notification "<what's needed>" with title "<TICKET> waiting on you" sound
 name "Glass"'` for a system notification visible on any Space, and if `$HERDR_ENV` is set also use
 `herdr` (see the `herdr` skill) for an in-pane cue.
@@ -51,7 +54,7 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
 
 ## Ticket lifecycle
 
-1. **Resume**: read `tasks/<TICKET>/status.yaml` and every record named there. If `handoff_source`
+1. **Resume**: read `tasks/<TICKET>/<REPO>/status.yaml` and every record named there. If `handoff_source`
    names a file, read it before anything else; it is this ticket's origin and authoritative scope. If absent,
    read the ticket summary with the `tracker` skill and run `scripts/init-task.sh <TICKET> <REPO>
    "<TITLE>" [SOURCE-HANDOFF-PATH]` using that summary, not the user's phrasing (`<TICKET>` takes any ref the
@@ -124,8 +127,8 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
    event, decide what it logs and at what level as part of the design, not as a follow-up;
    retrofitting a log line after the ticket has shipped is the expensive path. For
    another repository, fill `cross-repo-handoff.md`; implementation happens in a fresh session in
-   that repository, kicked off with `tasks/<TICKET>/cross-repo-handoff.md` as `init-task.sh`'s
-   fourth argument so Resume reads it unconditionally, regardless of whether an epic pack exists.
+   that repository, kicked off with that handoff as `init-task.sh`'s fourth argument (same ticket key
+   gives a sibling repo folder) so Resume reads it unconditionally, epic pack or not.
 6. **Break**: read [PLAN-BREAKER.md](PLAN-BREAKER.md) and run it: parallel fresh-context lanes try to
    break `plan.md` (evidence and failure, simpler and existing, cons and blast radius). Triage every
    finding into `plan.md`'s `## Plan break`. Complete when every lane is `ok` or skipped by the user,
@@ -153,7 +156,7 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
    criteria from `intake.md` and `Knowledge index` to this workbench's `INDEX.md`. Never pass
    `plan.md`, `decisions.md`, `evidence.md` or your own summary. Fix proven defects only inside the
    approved scope; anything else means `blocked` and back to Design. Copy the final report to
-   `tasks/<TICKET>/verify-report.md` (full mode: the merged report, plus the lane reports beside it). On skip, write "verify-change skipped by user" in
+   `tasks/<TICKET>/<REPO>/verify-report.md` (full mode: the merged report, plus the lane reports beside it). On skip, write "verify-change skipped by user" in
    `handoff.md`. Never run acceptance tests. State the
    command to run them and ask the user to run it; run it only if the user explicitly asks. Record
    commands, outcomes and the verify-change verdict in `handoff.md`; hand off only on `VERIFIED`, or

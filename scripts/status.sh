@@ -13,7 +13,9 @@ if [ "$#" -gt 0 ]; then
     exit 2
   }
   sel=${parsed%%	*}
-  [ -f "$tasks_dir/$sel/status.yaml" ] || { echo "no task for $1 (tasks/$sel)"; exit 0; }
+  ref=$1
+  set -- "$tasks_dir/$sel"/status.yaml "$tasks_dir/$sel"/*/status.yaml
+  [ -f "$1" ] || [ -f "$2" ] || { echo "no task for $ref (tasks/$sel)"; exit 0; }
 fi
 
 field() {
@@ -62,8 +64,8 @@ print_wrapped() {
   wrap_text "$width" "$text" | sed "s/^/$pad/"
 }
 
-set -- "$tasks_dir"/$sel/status.yaml
-if [ ! -e "$1" ]; then
+set -- "$tasks_dir"/$sel/status.yaml "$tasks_dir"/$sel/*/status.yaml
+if [ ! -e "$1" ] && [ ! -e "$2" ]; then
   echo "no tickets under tasks/"
   exit 0
 fi
@@ -96,7 +98,7 @@ fs=$(printf '\037')
 tmp=${TMPDIR:-/tmp}/t2pr-status-$$
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 
-for status in "$tasks_dir"/$sel/status.yaml; do
+for status in "$tasks_dir"/$sel/status.yaml "$tasks_dir"/$sel/*/status.yaml; do
   [ -f "$status" ] || continue
   ticket=$(field ticket "$status")
   phase=$(field phase "$status")
@@ -149,7 +151,7 @@ wt_tmp=${TMPDIR:-/tmp}/t2pr-worktrees-$$
 trap 'rm -f "$tmp" "$wt_tmp"' EXIT HUP INT TERM
 
 if [ -d "$worktrees_root_cfg" ]; then
-  for status in "$tasks_dir"/$sel/status.yaml; do
+  for status in "$tasks_dir"/$sel/status.yaml "$tasks_dir"/$sel/*/status.yaml; do
     [ -f "$status" ] || continue
     ticket=$(field ticket "$status")
     ticket_lower=$(printf '%s' "$ticket" | tr '[:upper:]' '[:lower:]')
@@ -191,7 +193,7 @@ if [ -s "$wt_tmp" ]; then
 
   printf "%-${wt_ticket_w}s  %-${wt_repo_w}s  %-${wt_pr_w}s  %s\n" \
     TICKET REPOSITORY PR "BRANCH / PATH"
-  sort "$wt_tmp" | while IFS="$fs" read -r ticket repo_name branch pr_info wt_path; do
+  sort -u "$wt_tmp" | while IFS="$fs" read -r ticket repo_name branch pr_info wt_path; do
     [ -n "$branch" ] && detail="$branch -> $wt_path" || detail="$wt_path"
     case $pr_info in
       *MERGED*) detail="$detail ⚠ merged; delete this worktree" ;;
@@ -214,7 +216,7 @@ if [ "$gh_available" -ne 1 ]; then
 fi
 
 any_alert=0
-for status in "$tasks_dir"/$sel/status.yaml; do
+for status in "$tasks_dir"/$sel/status.yaml "$tasks_dir"/$sel/*/status.yaml; do
   [ -f "$status" ] || continue
   ticket=$(field ticket "$status")
   branch=$(field branch "$status")
@@ -246,7 +248,7 @@ for status in "$tasks_dir"/$sel/status.yaml; do
   [ -n "$merged_pr" ] || continue
 
   if [ "$state" != "closed" ]; then
-    echo "  ALERT $ticket"
+    echo "  ALERT $ticket ($repository)"
     print_wrapped 10 "PR $merged_pr merged, ticket state is '$state' (phase: $phase); verify closure"
     any_alert=1
   fi

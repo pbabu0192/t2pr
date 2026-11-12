@@ -8,7 +8,7 @@
 
 | Command | Result |
 |---|---|
-| verify-change (`tasks/<TICKET>/verify-report.md`) | VERIFIED / GAPS / NOT VERIFIED / skipped by user |
+| verify-change (`tasks/<TICKET>/<REPO>/verify-report.md`) | VERIFIED / GAPS / NOT VERIFIED / skipped by user |
 
 ## Known limitations
 

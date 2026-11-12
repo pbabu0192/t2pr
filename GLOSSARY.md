@@ -65,8 +65,10 @@ external skills. Where each comes from: [`PREREQUISITES.md`](PREREQUISITES.md).
 
 ## Directories
 
-**`tasks/<TICKET>/`**: one ticket's working files: `status.yaml` plus every artifact below.
-Gitignored; never committed, never shared between repos.
+**`tasks/<TICKET>/`**: one ticket's working files. `intake.md`, `decisions.md`, `learning.md` and
+`map/` sit at the top, shared by every repo the ticket touches; `status.yaml`, `evidence.md`,
+`plan.md`, `handoff.md` and reports sit in one `<REPO>/` folder per repo. Older tasks are flat.
+Gitignored; never committed.
 
 **`epics/<EPIC>/`**: one epic's shared context pack, gathered once and reused by every ticket
 under it. Committed to this workbench (shared across whoever picks up its tickets).

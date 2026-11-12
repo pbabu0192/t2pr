@@ -6,7 +6,7 @@ belongs only in the repository that owns it.
 ## Start
 
 For tracker-led work (Jira or GitHub Issues), load the `ticket-workflow` skill before acting. Use
-`tasks/<TICKET>/status.yaml` as the resume point. If the task directory does not exist, run
+`tasks/<TICKET>/<REPO>/status.yaml` as the resume point. If the task directory does not exist, run
 `scripts/init-task.sh`. When there is an idea but no ticket key, start at the skill's shaping steps
 and work in `proposals/<slug>/proposal.md`. Read `repositories.local.yaml` when resolving repository
 ownership, paths and related repositories.

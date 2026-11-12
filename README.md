@@ -26,7 +26,7 @@ ago, then plan and build. An AI assistant speeds this up, but it starts every se
 nothing and forgets everything at the end.
 
 Copilot CLI already has agents, skills, subagents and worktrees. This repo adds the two missing
-pieces: a **durable ticket state machine** (`tasks/<TICKET>/status.yaml`) and a **place to keep
+pieces: a **durable ticket state machine** (`tasks/<TICKET>/<REPO>/status.yaml`, one per repo a ticket touches) and a **place to keep
 judgement** (`knowledge/`, `technologies/`, `external/`, `epics/`).
 
 **The repo always wins.** Nothing here describes how code works: no file paths, class names or
@@ -194,7 +194,7 @@ was read. Read-only: no code leaves the machine.
 | `templates/` | Per-ticket record templates | versioned |
 | `scripts/` | `start-ticket.sh`, `pr-explain.sh`, `install.sh`, `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh` | versioned |
 | `improvements/BACKLOG.md` | Prioritised workbench ideas | versioned |
-| `tasks/<TICKET>/` | `status.yaml` resume point + records | local, gitignored |
+| `tasks/<TICKET>/` | shared intake, decisions, learning; one `<REPO>/` folder each with the `status.yaml` resume point + records | local, gitignored |
 | `proposals/<slug>/`, `prs/<repo>-<n>/` | Shaping runs; PR notes with no ticket | local, gitignored |
 | `verify-change/`, `repositories.local.yaml` | Verifier output; your registry | local, gitignored |
 

@@ -10,6 +10,16 @@ Entry format: `### <title>`, then `**Priority: <level>** - <reason>`, a short bo
 
 ## To do
 
+### One ticket, several repositories
+
+**Priority: Medium** - a ticket spanning repos needed a second task record; `init-task.sh` refused
+an existing `tasks/<TICKET>/` and `status.sh` could not see nested folders.
+
+**Status: Done, 12 Nov 2026.** Every new task is `tasks/<TICKET>/<REPO>/`; `intake.md`,
+`decisions.md`, `learning.md`, `map/` stay at ticket level. `init-task.sh` adds a repo folder to an
+existing ticket and refuses a repo already there (nested or flat). `status.sh` and `ticket-ref.sh`
+read flat and nested; alerts name the repo.
+
 ### Plan breaker step before Approve
 
 **Priority: High** - Approve's single "break it" sub-agent had no lenses, record, triage or

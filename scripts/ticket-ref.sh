@@ -48,8 +48,9 @@ esac
 key=$(upper "$ref")
 # A saved task folder wins over shape guessing, so OWNER--REPO-17 resumes as owner/repo#17.
 if [ -n "$root" ] && printf '%s\n' "$key" | grep -Eq '^[A-Z0-9_][A-Z0-9_.-]*-[0-9]+$' &&
-  [ -f "$root/tasks/$key/status.yaml" ]; then
-  saved=$(sed -n 's/^tracker_ref:[[:space:]]*//p' "$root/tasks/$key/status.yaml" | head -1 | tr -d "\"'")
+  [ -d "$root/tasks/$key" ]; then
+  saved=$(cat "$root/tasks/$key"/status.yaml "$root/tasks/$key"/*/status.yaml 2>/dev/null |
+    sed -n 's/^tracker_ref:[[:space:]]*//p' | head -1 | tr -d "\"'")
   emit "$key" "${saved:-$key}"
 fi
 # GH-<n> is a folder name for #<n>, unless the registry says the tracker is Jira.

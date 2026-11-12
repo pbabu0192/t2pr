@@ -12,7 +12,7 @@ The kickoff prompt includes the absolute workbench checkout path. Use it for wor
 local state and scripts. Load its `ticket-workflow` skill first and follow the workbench's `AGENTS.md` at that path;
 ticket sessions start in the app repo, where it is not auto-loaded.
 
-Use `tasks/<TICKET>/status.yaml` as the durable resume point. Keep analysis, decisions and handoffs
+Use `tasks/<TICKET>/<REPO>/status.yaml` as the durable resume point. Keep analysis, decisions and handoffs
 in the workbench. Keep source changes in one owning application repository and its worktree.
 
 Delegate only bounded investigations or validation that benefit from separate context. Each
