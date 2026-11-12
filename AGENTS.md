@@ -96,7 +96,7 @@ Ask grilling questions one at a time.
 - Keep ticket records in this workbench, not application repositories.
 - End with verified changes, changed files and one suggested commit message. The user commits and
   pushes; create or merge a PR only when the user asks for that PR.
-- Before handing over or creating a PR, re-read `ticket-workflow` step 9 and
+- Before handing over or creating a PR, re-read `ticket-workflow`'s Handoff step and
   `.github/skills/ticket-workflow/PR-WATCH.md`, then start the watch.
 - Mark work `handed_off` after verification. Teardown is a separate user-approved action after the
   work has landed.

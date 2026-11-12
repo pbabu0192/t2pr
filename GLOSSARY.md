@@ -24,8 +24,8 @@ narrow judgement; never broadens scope, mutates the tracker, or makes a product 
 something outside the session, the cross-repo contract is open, or decisions won't fit one session.
 You start it with `/wayfinder`; the map lives in `tasks/<TICKET>/map/`, never the tracker.
 
-**Phase**: where a ticket sits in the ten-step lifecycle: `shaping`, `intake`, `recon`, `grill`,
-`design`, `approval`, `implementation`, `verification`, `handoff`, `closure`. Stored in
+**Phase**: where a ticket sits in the eleven-step lifecycle: `shaping`, `intake`, `recon`, `grill`,
+`design`, `plan_break`, `approval`, `implementation`, `verification`, `handoff`, `closure`. Stored in
 `status.yaml`. See [`WORKFLOW.md`](WORKFLOW.md) for what each one does.
 
 **State**: orthogonal to phase: `in_progress`, `waiting_human`, `blocked`, `handed_off`, `landed`,

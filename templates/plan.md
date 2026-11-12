@@ -29,6 +29,10 @@ Capability (no mechanism named):
 
 ## Failure modes
 
+## Plan break
+
+Filled by the Break step; see `PLAN-BREAKER.md`.
+
 ## Rollout and rollback
 
 ## Cross-repository handoffs

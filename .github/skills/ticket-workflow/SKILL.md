@@ -22,8 +22,8 @@ Pick the mode from what the user brings, and read its file before acting:
 
 ## State
 
-Legal phases: `shaping`, `intake`, `recon`, `grill`, `design`, `approval`, `implementation`,
-`verification`, `handoff`, `closure`. Legal states: `in_progress`, `waiting_human`, `blocked`,
+Legal phases: `shaping`, `intake`, `recon`, `grill`, `design`, `plan_break`, `approval`,
+`implementation`, `verification`, `handoff`, `closure`. Legal states: `in_progress`, `waiting_human`, `blocked`,
 `handed_off`, `landed`, `closed`. Before every stop, update `phase`, `state`, `next_action`,
 `blocked_by` and `open_decisions`. When `state` becomes `waiting_human` or `blocked`, notify: run
 `osascript -e 'display notification "<what's needed>" with title "<TICKET> waiting on you" sound
@@ -126,16 +126,18 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
    another repository, fill `cross-repo-handoff.md`; implementation happens in a fresh session in
    that repository, kicked off with `tasks/<TICKET>/cross-repo-handoff.md` as `init-task.sh`'s
    fourth argument so Resume reads it unconditionally, regardless of whether an epic pack exists.
-6. **Approve**: do not ask for approval while `plan.md` has no end-to-end trace or options table.
-   First give `plan.md` to a fresh-context subagent told to break it: assumptions without evidence,
-   untraced failure paths, what each consumer sees, simpler options missed. Fix what it finds or
-   carry it into the summary. Present the proposed
-   scope, options, recommendation and unresolved risks. Stop until
+6. **Break**: read [PLAN-BREAKER.md](PLAN-BREAKER.md) and run it: parallel fresh-context lanes try to
+   break `plan.md` (evidence and failure, simpler and existing, cons and blast radius). Triage every
+   finding into `plan.md`'s `## Plan break`. Complete when every lane is `ok` or skipped by the user,
+   and every finding has a disposition. Rerun it after any material plan change.
+7. **Approve**: do not ask for approval while `plan.md` has no end-to-end trace, options table or
+   current `## Plan break` round. Present the proposed scope, options, recommendation, unresolved
+   risks, and the plan-break counts, rejected findings and `you decide` items. Stop until
    the user approves implementation and any tracker mutations. Record each approval, approver and date
    only in `status.yaml`. When an approved mutation means writing a ticket or subtask, write it from
    a BA's point of view for QA and developers: match the structure of tickets already in the project,
    state behaviour and acceptance criteria, and leave implementation detail out.
-7. **Implement**: use `start-work` in the owning repository. Execute only approved slices. Each
+8. **Implement**: use `start-work` in the owning repository. Execute only approved slices. Each
    slice includes the unit tests that prove its acceptance criteria and `plan.md`'s failure modes,
    written in the same slice, never deferred to Verify or a later slice. If a slice genuinely
    can't be unit-tested (config, docs, no test harness in that repo), say why in `plan.md` instead
@@ -144,7 +146,7 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
    `plan.md` didn't account for, stop: set `state: blocked` with `blocked_by` naming what changed,
    record it in `evidence.md`, and return to Design rather than improvising past the approved
    scope. Never place workbench Markdown in the application repository.
-8. **Verify**: confirm every acceptance criterion and failure mode in `plan.md` either has a
+9. **Verify**: confirm every acceptance criterion and failure mode in `plan.md` either has a
    passing test or a stated reason it can't; then run the smallest relevant checks. Then use
    `ask_user` to offer an independent `verify-change` run, with the target and a one-line diff stat
    in the form. On yes, follow that skill, and in its brief set `Ticket/spec` to the tracker acceptance
@@ -156,7 +158,7 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
    command to run them and ask the user to run it; run it only if the user explicitly asks. Record
    commands, outcomes and the verify-change verdict in `handoff.md`; hand off only on `VERIFIED`, or
    on `GAPS` with the unproven claims listed.
-9. **Handoff**: report changed files, known limitations and one suggested commit message. For a
+10. **Handoff**: report changed files, known limitations and one suggested commit message. For a
    PR title and description, check the owning repo for a PR template (`.github/PULL_REQUEST_TEMPLATE.md`
    or `.github/PULL_REQUEST_TEMPLATE/`) and fill it section by section; free-form only when none
    exists. Hand the PR over as one `gh pr create` command that runs from any folder: set
@@ -165,7 +167,7 @@ lessons, never code structure. If a workbench page contradicts the repo, record 
    commits and pushes; create or merge the PR only when the user asks for that PR. Reply to PR review
    comments like a teammate: one or two casual lines, no headings, code blocks or evidence dumps.
    Once a PR exists, watch it per [PR-WATCH.md](PR-WATCH.md).
-10. **Close**: after the user confirms the work landed, set `state: landed`. Update the tracker only with
+11. **Close**: after the user confirms the work landed, set `state: landed`. Update the tracker only with
     explicit approval. Run `session-retro`, write useful learning, then ask separately before using
     `finish-work`. Set `state: closed` only after guarded teardown succeeds.
     `learning.md` is written here, never earlier. A lesson recorded before the work lands is a

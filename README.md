@@ -58,7 +58,7 @@ flowchart LR
 
 ## Lifecycle
 
-Ten phases. The first six are **planning** (no code changes). The last four are **delivery**.
+Eleven phases. The first seven are **planning** (no code changes). The last four are **delivery**.
 🛑 = human gate: the agent stops, notifies you, and waits.
 
 ```mermaid
@@ -78,20 +78,21 @@ flowchart TD
         recon["3 · Recon\nread owning repo, cite evidence\n📄 evidence.md"]
         grill["4 · Grill\none question at a time\n📄 decisions.md"]
         design["5 · Design\nslices, risks, validation\n📄 plan.md"]
-        approve["6 · Approve 🛑\nscope + plan\n📄 status.yaml (approvals)"]
+        pbreak["6 · Break\nsub-agents try to break the plan\n📄 plan.md (Plan break)"]
+        approve["7 · Approve 🛑\nscope + plan\n📄 status.yaml (approvals)"]
 
         resume --> intake --> recon --> grill
         grill -- "answer names something to check" --> recon
-        grill -- "no open question left" --> design --> approve
+        grill -- "no open question left" --> design --> pbreak --> approve
     end
 
     approve == "🛑 approvals.implementation: true" ==> implement
 
     subgraph delivery ["DELIVERY: code changes now"]
-        implement["7 · Implement\nfresh worktree, approved slices only\n📄 status.yaml (branch)"]
-        verify["8 · Verify\nsmallest checks + verify-change\n📄 handoff.md (started)"]
-        handoff["9 · Handoff\nchanged files + commit message\nyou commit and push\n📄 handoff.md (final)"]
-        close["10 · Close 🛑\nafter it lands: retro, learning,\nteardown only on approval\n📄 learning.md"]
+        implement["8 · Implement\nfresh worktree, approved slices only\n📄 status.yaml (branch)"]
+        verify["9 · Verify\nsmallest checks + verify-change\n📄 handoff.md (started)"]
+        handoff["10 · Handoff\nchanged files + commit message\nyou commit and push\n📄 handoff.md (final)"]
+        close["11 · Close 🛑\nafter it lands: retro, learning,\nteardown only on approval\n📄 learning.md"]
 
         implement -- "plan doesn't hold" --> design
         implement --> verify --> handoff --> close

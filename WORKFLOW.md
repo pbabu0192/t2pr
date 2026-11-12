@@ -22,24 +22,25 @@ flowchart TD
         recon["3 · Recon\nScoped by the ticket, never a broad sweep.\nEvery claim needs a citation: file/line, command output or doc.\n📄 evidence.md"]
         grill["4 · Grill\nShows every open decision with a default; you accept in bulk, then it grills the rest one at a time.\nEach answer cites evidence.md; a new dependency goes into the epic table right away.\n📄 decisions.md"]
         design["5 · Design\nSurveys stdlib, framework, repo patterns and config before custom code.\nWrites slices, failure modes, and what gets logged, at what level.\n📄 plan.md"]
-        approve["6 · Approve\nPresents scope, options, recommendation and risks, then stops.\nNothing proceeds without your explicit go-ahead.\n📄 status.yaml (approvals)"]
+        pbreak["6 · Break\nParallel fresh sub-agents try to break the plan: evidence and failure, simpler options, cons and blast radius.\nEvery finding gets fixed, accepted, rejected with evidence, or goes to you.\n📄 plan.md (Plan break)"]
+        approve["7 · Approve\nPresents scope, options, recommendation and risks, then stops.\nNothing proceeds without your explicit go-ahead.\n📄 status.yaml (approvals)"]
 
         resume --> intake --> recon --> grill
         grill -- "answer names something to check" --> recon
-        grill -- "no open question left" --> design --> approve
+        grill -- "no open question left" --> design --> pbreak --> approve
     end
 
     design -- "a slice belongs to another repo" --> crossrepo["Cross-repo handoff\nStandalone spec for a fresh session there.\nGoal, source-backed context, exact files, guardrails, completion criteria.\n📄 cross-repo-handoff.md"]
-    crossrepo --> approve
+    crossrepo --> pbreak
 
     approve == "approvals.implementation: true" ==> implement
     approve -.->|"the other repo's slice"| elsewhere(["Fresh session, that repo\nRuns its own Implement through Close there, out of scope here."])
 
     subgraph delivery ["DELIVERY: code changes now"]
-        implement["7 · Implement\nWorks in a fresh worktree, only the approved slices.\nIf the plan doesn't hold, it stops and goes back instead of improvising.\n📄 status.yaml (branch)"]
-        verify["8 · Verify\nRuns the smallest relevant checks, then offers an independent verify-change run.\nNever runs acceptance tests itself; gives you the command instead.\n📄 handoff.md (started), verify-report.md"]
-        handoff["9 · Handoff\nReports changed files, known limitations and one suggested commit message.\nYou commit and push; it opens or merges the PR only when you ask.\n📄 handoff.md (final)"]
-        close["10 · Close\nRuns only after you confirm the work landed.\nDoes session-retro, writes learning.md, then asks before tearing down.\n📄 learning.md"]
+        implement["8 · Implement\nWorks in a fresh worktree, only the approved slices.\nIf the plan doesn't hold, it stops and goes back instead of improvising.\n📄 status.yaml (branch)"]
+        verify["9 · Verify\nRuns the smallest relevant checks, then offers an independent verify-change run.\nNever runs acceptance tests itself; gives you the command instead.\n📄 handoff.md (started), verify-report.md"]
+        handoff["10 · Handoff\nReports changed files, known limitations and one suggested commit message.\nYou commit and push; it opens or merges the PR only when you ask.\n📄 handoff.md (final)"]
+        close["11 · Close\nRuns only after you confirm the work landed.\nDoes session-retro, writes learning.md, then asks before tearing down.\n📄 learning.md"]
 
         implement -- "plan doesn't hold" --> design
         implement --> verify --> handoff --> close
@@ -101,24 +102,31 @@ decided here, as part of the design, not bolted on after the ticket ships.
 `cross-repo-handoff.md` for it instead of folding it into `plan.md`: goal, source-backed context,
 exact files and changes, exclusions, validation commands, guardrails, completion criteria and a
 suggested commit plan. It's written to stand alone: whoever opens it, in a fresh session, in that
-other repo, has none of this session's context. It still goes through Approve alongside `plan.md`;
+other repo, has none of this session's context. It still goes through Break and Approve alongside `plan.md`;
 this doesn't skip the gate. Once approved, the local slices go to Implement here as normal; the
 other repo's slice starts its own Implement-through-Close run over there, out of scope for this
 ticket's delivery.
 
-**6 · Approve.** Presents the proposed scope, the options considered, a recommendation and the
-unresolved risks, then stops. This is a hard gate: `approvals.implementation` in `status.yaml` only
+**6 · Break.** Before you see the plan, three fresh sub-agents on a strong model try to break it in
+parallel: one hunts uncited claims and untraced failure paths, one looks for a simpler or existing
+mechanism and YAGNI cuts, one lists the downsides and what else the change could break. Each finding
+lands in `plan.md` under Plan break as fixed, accepted risk, rejected with counter-evidence, or yours
+to decide. A failed lane is never read as "no findings". Any material plan change, including a
+return from Implement, reruns it. Fast-track tickets get one combined lane.
+
+**7 · Approve.** Presents the proposed scope, the options considered, a recommendation, the
+unresolved risks and the plan-break outcome, then stops. This is a hard gate: `approvals.implementation` in `status.yaml` only
 flips to `true` on your explicit go-ahead, and any tracker mutation this step wants to make (writing a
 ticket or subtask) needs separate, specific approval, never implied by approving the plan.
 
 ## Delivery: Implement through Close, code changes now
 
-**7 · Implement.** Opens a fresh worktree via `start-work` in the owning repository and executes
+**8 · Implement.** Opens a fresh worktree via `start-work` in the owning repository and executes
 only the approved slices, nothing outside `plan.md`. If a slice turns out infeasible, or the code
 reveals something the plan didn't account for, it stops: sets `blocked`, names what changed, logs it
 in `evidence.md`, and goes back to Design rather than improvising past what you approved.
 
-**8 · Verify.** Runs the smallest checks that actually cover the change, then asks whether to run
+**9 · Verify.** Runs the smallest checks that actually cover the change, then asks whether to run
 `verify-change`: a fresh-context verifier that proves each claim with runs and sweeps for breakage.
 It gets the ticket's acceptance criteria and this workbench's `INDEX.md`, so it checks against the team's
 knowledge and lessons, but never the plan or the agent's own reasoning. Proven defects get fixed
@@ -126,10 +134,10 @@ within the approved scope, at most two rounds. It never runs acceptance tests it
 exact command and asks you to run it, and only runs it if you explicitly say to. Commands, outcomes
 and the verdict get recorded in `handoff.md`.
 
-**9 · Handoff.** Reports the changed files, any known limitations, and one suggested commit message.
+**10 · Handoff.** Reports the changed files, any known limitations, and one suggested commit message.
 You commit and push; this step never does. It opens or merges the PR only when you ask. State moves to `handed_off`.
 
-**10 · Close.** Only after you confirm the work actually landed. Runs `session-retro`, writes
+**11 · Close.** Only after you confirm the work actually landed. Runs `session-retro`, writes
 `learning.md` (never earlier, since a lesson recorded before landing is a prediction, not a
 finding), then asks separately before tearing the worktree down with `finish-work`. `state` only
 reaches `closed` once that guarded teardown succeeds.

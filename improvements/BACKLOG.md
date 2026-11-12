@@ -10,6 +10,17 @@ Entry format: `### <title>`, then `**Priority: <level>** - <reason>`, a short bo
 
 ## To do
 
+### Plan breaker step before Approve
+
+**Priority: High** - Approve's single "break it" sub-agent had no lenses, record, triage or
+failure handling, so a weak plan could reach approval looking reviewed.
+
+**Status: Done, 6 Nov 2026.** New `ticket-workflow` step 6 Break and phase `plan_break`; procedure
+in `PLAN-BREAKER.md`: three parallel lanes (evidence and failure, simpler and existing, cons and
+blast radius), triage in `plan.md` `## Plan break`, failed lane never counts as clean, rerun on
+material change, max 2 rounds. Steps 6-10 became 7-11. Open: watch per-ticket time and noise; drop
+to two lanes if C rarely finds anything A misses.
+
 <!-- ### <title> / **Priority: Medium** - <reason> / <body> / **Status: Open.** -->
 
 ## Done
