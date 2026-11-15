@@ -31,10 +31,18 @@ for c in copilot gh; do
   if command -v "$c" >/dev/null 2>&1; then echo "  ✅ $c"; else echo "  ⚠️  $c not found: needed for ticket sessions (see PREREQUISITES.md)"; fi
 done
 
-# 2. Already installed: nothing to download.
-if [ -d "$engine/.git" ]; then
+# 2. Already installed: nothing to download. A git folder without files (an earlier install that
+#    stopped) is repaired: the newest release is checked out into it.
+repair=0
+if [ -d "$engine/.git" ] && [ -x "$engine/scripts/t2pr" ]; then
   echo "  ✅ engine already installed: $(tilde "$engine")"
 else
+  if [ -d "$engine/.git" ]; then
+    echo "  🔧 $(tilde "$engine") is incomplete (an earlier install stopped); repairing it"
+    repair=1
+  elif [ -e "$engine" ]; then
+    die "$engine exists but is not a t2pr engine; move it away, then run this again"
+  fi
   # 3. Access to a private GitHub repo goes through gh's login.
   if ! git ls-remote -q "$src" >/dev/null 2>&1; then
     case $src in
@@ -57,9 +65,15 @@ else
   echo "  📦 newest release: $latest"
   ask "Install t2pr $latest to $(tilde "$engine")? [Y/n]" y || die "not installed"
 
-  mkdir -p "$(dirname "$engine")"
-  git clone -q --no-checkout "$src" "$engine" || die "could not download $src"
-  git -C "$engine" -c advice.detachedHead=false checkout -q --detach "refs/tags/$latest"
+  if [ "$repair" -eq 1 ]; then
+    git -C "$engine" fetch -q "$src" '+refs/tags/*:refs/tags/*' || die "could not download $src"
+    git -C "$engine" -c advice.detachedHead=false checkout -q -f --detach "refs/tags/$latest"
+  else
+    mkdir -p "$(dirname "$engine")"
+    git clone -q --no-checkout "$src" "$engine" || die "could not download $src"
+    git -C "$engine" -c advice.detachedHead=false checkout -q --detach "refs/tags/$latest" ||
+      { rm -rf "$engine"; die "could not check out $latest"; }
+  fi
   echo "  ✅ engine $latest → $(tilde "$engine")"
 fi
 

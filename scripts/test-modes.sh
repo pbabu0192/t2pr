@@ -72,6 +72,8 @@ grep -q '^source=.' "$tmp/cfg-src/mode" && has "$out" 'engine source:' && ok "in
 
 # engine
 expect "engine: first install needs --from" sh -c "! '$t2pr' engine $sha1 --yes"
+printf 'n\n' | T2PR_ENGINE_DIR=$tmp/engine-declined "$t2pr" engine "$sha1" --from "$src" >/dev/null 2>&1 || true
+[ ! -e "$tmp/engine-declined" ] && ok "engine: a declined first install leaves nothing behind" || bad "engine: declined first install left a folder"
 expect "engine: install at an approved sha" "$t2pr" engine "$sha1" --from "$src" --yes
 engine=$(CDPATH= cd -- "$T2PR_ENGINE_DIR" && pwd)
 [ "$(git -C "$engine" rev-parse HEAD)" = "$sha1" ] && ok "engine: checked out at the sha" || bad "engine: checked out at the sha"

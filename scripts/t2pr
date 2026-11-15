@@ -266,6 +266,8 @@ cmd_engine() {
     mkdir -p "$(dirname "$dir")"
     git clone -q --no-checkout "$from" "$dir" 2>/dev/null ||
       die "could not download t2pr from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
+    # A first install that stops (not approved, unknown version) leaves nothing behind.
+    trap 'rm -rf "$dir"' EXIT
   else
     lock_take engine 0 || die "a session is starting or another update runs; try again"
     trap 'lock_drop engine' EXIT
@@ -313,6 +315,7 @@ $(git -C "$dir" status --short)"
     fi
     git -C "$dir" -c advice.detachedHead=false checkout -q --detach "$full"
   fi
+  [ "$fresh" -eq 0 ] || trap - EXIT
   lock_drop engine
   trap - EXIT
   cfg_set engine "$dir"
