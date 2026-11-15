@@ -1,6 +1,6 @@
 ---
 name: ticket-workflow
-description: Shapes a rough idea into a well-formed tracker ticket (Jira or GitHub issue), then runs that ticket from intake through evidence-backed planning, breadth-first grilling, worktree implementation, verification and handoff. Use when defining, creating, starting, resuming, analysing, planning or implementing a tracker-led task across repositories. Also use to explore a codebase against an idea without committing to a ticket, capturing research findings and a verdict on whether it's a ticket candidate.
+description: Ticket workflow: run a tracker ticket (Jira or GitHub) from intake to handoff across repos, or shape an idea into one. Use when starting, resuming, planning or implementing a ticket, or exploring an idea with no ticket.
 ---
 
 # Ticket workflow

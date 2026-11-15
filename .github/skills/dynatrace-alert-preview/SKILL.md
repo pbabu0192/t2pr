@@ -1,6 +1,6 @@
 ---
 name: dynatrace-alert-preview
-description: Optional Dynatrace-only example. Runs local app OTLP logs through Davis log-event rules from a Dynatrace Terraform repo (main or a PR) and renders an HTML alert and email preview. Use when checking logging or alert changes locally against Dynatrace alerts.
+description: Optional Dynatrace example: preview Davis alerts from local app logs. Use when checking logging or alert changes against Dynatrace alert rules.
 ---
 
 # Dynatrace alert preview

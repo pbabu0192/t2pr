@@ -1,6 +1,6 @@
 ---
 name: pr-explain
-description: Explains a GitHub pull request in Simplified Technical English at a chosen depth - 1 a walkthrough of the logic and tests, 2 a full lesson with a saved learning note. Use when the user passes a PR link or number and wants to know what it does, how it works, or to learn the change. Read-only; never reviews for defects unless asked.
+description: Explain a pull request in Simplified Technical English: 1 walkthrough, 2 lesson. Use when the user gives a PR link or number and wants to understand it. Read-only.
 ---
 
 # PR explain

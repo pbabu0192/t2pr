@@ -9,6 +9,6 @@ proposals/*
 prs/*
 !prs/.gitkeep
 
-verify-change/
+/verify-change/
 .lavish/
 __pycache__/

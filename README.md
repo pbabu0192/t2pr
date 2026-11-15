@@ -231,6 +231,7 @@ CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code lea
 | `.github/skills/tracker/` | Jira or GitHub Issues adapter, ticket body templates | versioned |
 | `.github/skills/pr-explain/` | PR explainer and the review-page builder (`BUILDER.md`) | versioned |
 | `.github/skills/discover/` | Discover: 7 places, helper briefs, options card | versioned |
+| `.github/skills/start-work/`, `verify-change/`, `session-retro/`, `finish-work/` | Delivery skills: worktree start, independent verifier, lessons, guarded teardown. Their scripts ask the guard before `git worktree add/remove`; `verify-change` keeps its config and runs in the workbench `verify-change/` | versioned |
 | `.github/skills/dynatrace-alert-preview/` | Optional Dynatrace-only example: local logs vs Davis alert rules; delete if unused | versioned |
 | `knowledge/` | Cross-cutting lessons: what cost time and why | versioned |
 | `technologies/` | How the team uses each technology: conventions and traps | versioned |
