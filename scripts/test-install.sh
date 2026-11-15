@@ -47,6 +47,16 @@ has "$out" 't2pr mode old <current workbench path>' && ok "installer: ends with 
 out=$(sh < "$root/install.sh" 2>&1) && has "$out" 'engine already installed' && [ "$(git -C "$tmp/engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v1.10.0)" ] &&
   ok "installer: a second run changes nothing" || bad "installer: second run ($out)"
 
+# An incomplete engine (git folder, no files) from an install that stopped is repaired.
+git clone -q --no-checkout "$src" "$tmp/engine-half"
+out=$(T2PR_ENGINE_DIR=$tmp/engine-half T2PR_CONFIG_DIR=$tmp/config-half sh < "$root/install.sh" 2>&1) &&
+  has "$out" 'incomplete' && [ -x "$tmp/engine-half/scripts/t2pr" ] &&
+  [ "$(git -C "$tmp/engine-half" rev-parse HEAD)" = "$(git -C "$src" rev-parse v1.10.0)" ] &&
+  ok "installer: repairs an incomplete engine folder" || bad "installer: repair ($out)"
+mkdir -p "$tmp/not-engine" && echo keep > "$tmp/not-engine/file"
+out=$(T2PR_ENGINE_DIR=$tmp/not-engine sh < "$root/install.sh" 2>&1) && bad "installer: foreign folder must fail" ||
+  { has "$out" 'is not a t2pr engine' && [ -f "$tmp/not-engine/file" ] && ok "installer: leaves a foreign folder alone" || bad "installer: foreign folder ($out)"; }
+
 out=$(T2PR_SOURCE=$tmp/missing T2PR_ENGINE_DIR=$tmp/engine-x sh < "$root/install.sh" 2>&1) && bad "installer: bad source must fail" ||
   { has "$out" 'cannot read' && ok "installer: unreadable source → clear error" || bad "installer: bad source ($out)"; }
 
