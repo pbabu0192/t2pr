@@ -2,6 +2,8 @@
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# Tests run standalone (data root = this checkout), also when called from a new-mode install.sh.
+unset T2PR_DATA_ROOT T2PR_ENGINE_ROOT 2>/dev/null || true
 root=$(dirname "$script_dir")
 
 required="
@@ -130,7 +132,6 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp"
 T2PR_STATE_DIR=$tmp/state; export T2PR_STATE_DIR   # session markers from launcher tests stay in tmp
 T2PR_CONFIG_DIR=$tmp/config; export T2PR_CONFIG_DIR   # never read the real mode file
-unset T2PR_DATA_ROOT T2PR_ENGINE_ROOT 2>/dev/null || true   # standalone: data root = this checkout
 cp -R "$root/templates" "$root/scripts" "$tmp/"
 "$tmp/scripts/init-task.sh" PROJ-999 unknown "Handle 'orders' & returns" >/dev/null
 grep -q 'ticket: "PROJ-999"' "$tmp/tasks/PROJ-999/unknown/status.yaml"
