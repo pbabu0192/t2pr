@@ -65,7 +65,8 @@ expect "engine: first install needs --from" sh -c "! '$t2pr' engine $sha1 --yes"
 expect "engine: install at an approved sha" "$t2pr" engine "$sha1" --from "$src" --yes
 engine=$(CDPATH= cd -- "$T2PR_ENGINE_DIR" && pwd)
 [ "$(git -C "$engine" rev-parse HEAD)" = "$sha1" ] && ok "engine: checked out at the sha" || bad "engine: checked out at the sha"
-refuse "engine: unknown sha refused" "unknown commit" "$t2pr" engine deadbeef --yes
+refuse "engine: unknown sha refused" "unknown version or commit" "$t2pr" engine deadbeef --yes
+refuse "engine: unknown version refused" "unknown version or commit" "$t2pr" engine v9.9.9 --yes
 refuse "engine: a branch name is refused" "exact commit sha" "$t2pr" engine main --yes
 refuse "engine: no approval, no change" "not approved" sh -c "printf 'n\n' | '$t2pr' engine $sha1"
 
@@ -182,6 +183,23 @@ sha2=$(git -C "$src" rev-parse HEAD)
 expect "engine update: to a new approved sha" "$t2pr" engine "$sha2" --yes
 [ "$(git -C "$engine" rev-parse HEAD)" = "$sha2" ] && [ -f "$data/.github/skills/acme-deploy/SKILL.md" ] &&
   ok "engine update: custom skill untouched" || bad "engine update: custom skill untouched"
+# releases: tags, update, version
+git -C "$src" tag v1.0.0 "$sha2"
+out=$("$t2pr" update --yes 2>&1) && has "$out" 'up to date: v1.0.0' && ok "update: up to date at the newest release" || bad "update: up to date ($out)"
+echo feature >> "$src/README.md" && git -C "$src" commit -qam 'feat: new thing' && git -C "$src" tag v1.1.0
+echo drop >> "$src/README.md" && git -C "$src" commit -qam 'feat!: drop the old layout' && git -C "$src" tag v2.0.0
+out=$(printf 'n\n' | "$t2pr" update 2>&1) || true
+has "$out" 'not approved' && [ "$(git -C "$engine" rev-parse HEAD)" = "$sha2" ] && ok "update: no approval, no change" || bad "update: no approval, no change ($out)"
+out=$("$t2pr" update --yes 2>&1) || true
+has "$out" 'BREAKING CHANGES' && has "$out" 'drop the old layout' && has "$out" 'new thing' &&
+  [ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v2.0.0)" ] &&
+  ok "update: breaking first, all changes listed, moves to newest release" || bad "update: newest release ($out)"
+out=$("$t2pr" version 2>&1)
+has "$out" 'v2.0.0 (' && ok "version: shows the release tag" || bad "version: shows the release tag ($out)"
+expect "engine: a release tag is accepted" "$t2pr" engine v1.1.0 --yes
+grep -q '^engine_version=v1.1.0 (' "$T2PR_CONFIG_DIR/mode" &&
+  ok "engine: records the version" || bad "engine: records the version"
+
 mkdir -p "$src/.github/skills/acme-deploy" && echo x > "$src/.github/skills/acme-deploy/SKILL.md"
 git -C "$src" add -A && git -C "$src" commit -qm 'feat: clash'
 refuse "engine update: stops on a skill name clash" "same as your custom skill" "$t2pr" engine "$(git -C "$src" rev-parse HEAD)" --yes

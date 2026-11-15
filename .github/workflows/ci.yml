@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Workbench checks (structure, budgets, launchers, guard, modes)
+        run: sh scripts/check.sh
+
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: PR title follows Conventional Commits (semantic-release reads it)
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITLE" | grep -Eq '^(feat|fix|perf|refactor|docs|chore|test|ci|build|style|revert)(\([a-z0-9-]+\))?!?: .+' || {
+            echo "PR title must look like 'feat: …', 'fix(scope): …' or 'feat!: …' (breaking). Got: $TITLE"
+            exit 1
+          }
