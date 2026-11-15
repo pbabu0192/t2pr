@@ -13,7 +13,6 @@ skills.
 | `python3` | `scripts/pr-visual.py` (`prsum` views) | Standard library only |
 | [`acli`](https://developer.atlassian.com/cloud/acli/) | Jira tracker only | `brew tap atlassian/homebrew-acli && brew install acli`, then your own API token from [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens); setup in `.github/skills/tracker/JIRA.md` |
 | [Herdr](https://herdr.dev) | Optional in-pane cue on `waiting_human`/`blocked` stops | Any OS; macOS also gets an `osascript` notification without it |
-| Docker, `python3`, Node (`npx -y lavish-axi`) | Optional `dynatrace-alert-preview` example skill | Also needs a Dynatrace Terraform rules repo; skip if you don't use Dynatrace |
 
 Also: your own local clones of the repos you work in, with access already granted. The workbench
 never clones anything; it only points at existing clones.

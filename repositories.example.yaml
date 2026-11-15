@@ -15,12 +15,3 @@ repositories:
     default_branch: main
     branch_pattern: feat/<ticket>-<short-slug>
     instructions: []   # repo-specific rules the agent must follow (standards, PR conventions, test/lint commands)
-
-# Optional: only for the Dynatrace-only dynatrace-alert-preview example skill. Env vars override each key.
-# alert_preview:
-#   app_repo: example-service   # app with the local otel-lgtm compose stack; relative to repos_root or absolute
-#   rules_repo: example-observability   # Dynatrace Terraform repo holding the Davis alert rules
-#   compose_file: docker/docker-compose.yml   # relative to app_repo
-#   compose_project: example-service   # docker compose -p; omit for compose's default
-#   rules_template: modules/shared/dynatrace/main.tf   # .tf file holding the davis template
-#   key_attrs: orderId,correlationId   # log attributes shown inline in the report

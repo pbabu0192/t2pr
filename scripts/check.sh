@@ -450,7 +450,8 @@ for f in "$root"/.github/skills/*/*.md; do
 done
 size=$(cat "$root"/.github/skills/*/SKILL.md "$root"/.github/agents/*.md | grep '^description:' | wc -c | tr -d ' ')
 [ "$size" -le 2000 ] || over_budget "skill/agent descriptions" "$size bytes" 2000
-for f in "$root"/knowledge/*.md; do
+for f in "$root"/examples/workbench/knowledge/*.md; do   # data repos run their own checks
+  [ -f "$f" ] || continue
   lines=$(wc -l < "$f" | tr -d ' ')
   [ "$lines" -le 160 ] || over_budget "${f#$root/}" "$lines lines" 160
 done

@@ -1,9 +1,9 @@
 # Glossary
 
-Terms and files specific to this workbench: what it calls things, and what each file is for. For
-business and vendor vocabulary for your domain, see
-[`knowledge/glossary.md`](knowledge/glossary.md) instead; this file is about the tooling, not the
-domain.
+Terms and files of t2pr: what it calls things, and what each file is for. For business and vendor
+vocabulary of your domain, use a `knowledge/glossary.md` page in your data repo; this file is about
+the tooling, not the domain. Folders such as `knowledge/` and `technologies/` below live in the data
+repo; examples are in `examples/workbench/`.
 
 ## Concepts
 
@@ -98,8 +98,8 @@ to its own docs, a pointer plus known-drift notes.
 contracts, messaging, observability, and so on. Committed; a page here earns its place only if it
 cost real time and will apply again (see "Adding a page" in `INDEX.md`).
 
-**`technologies/`**: how your team actually uses a given technology (Java, Micronaut, Gradle,
-Terraform, Dynatrace): conventions and traps, not a tutorial.
+**`technologies/`**: how your team actually uses a given technology (for example Java, Gradle,
+Terraform): conventions and traps, not a tutorial.
 
 **`external/`**: the contract of a system outside our repos (e.g. a vendor's REST API), with a date
 on it. Versioned like `knowledge/`, because several repos share the same outside contract.

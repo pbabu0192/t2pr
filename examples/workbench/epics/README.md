@@ -14,8 +14,7 @@ contract sources, ticket changes that matter, implementation/PR evidence and rem
 
 Each pack's **High-level flow and code learnings** separates implemented behaviour from intended
 routes with no established implementation. Implemented does not mean deployed, accepted or no
-longer changing. [PROJ-10](PROJ-10/context.md) is a placeholder example of the shape; delete it
-once a real pack exists.
+longer changing.
 
 ## Index
 
