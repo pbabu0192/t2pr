@@ -53,7 +53,9 @@ lifecycle; it only produces evidence and a recommendation for a later Shaping pa
 2. **Investigate**: read the relevant repositories directly (code structure, existing patterns,
    boundaries and dependent repos) plus `knowledge/`, `external/` and prior tracker history via
    the `tracker` skill. Fill the evidence table, labelling every row fact or assumption, and name the
-   boundaries and dependencies touched.
+   boundaries and dependencies touched. Then run the [`discover`](../discover/SKILL.md) skill with
+   the idea as the problem, folder `proposals/<slug>/discover/`, and cite `card.md` in the
+   research doc.
 3. **Conclude**: fill the verdict table: whether this is a ticket candidate (with a rough type
    and one-line scope), not needed, or needs more research, and list the open questions a future
    ticket would have to answer.

@@ -22,7 +22,7 @@ Pick the mode from what the user brings, and read its file before acting:
 
 ## State
 
-- Phases: `shaping`, `intake`, `recon`, `grill`, `design`, `plan_break`, `approval`,
+- Phases: `shaping`, `intake`, `recon`, `discover`, `grill`, `design`, `plan_break`, `approval`,
   `implementation`, `verification`, `handoff`, `closure`.
 - States: `in_progress`, `waiting_human`, `blocked`, `handed_off`, `landed`, `closed`.
 - Before every stop, update `phase`, `state`, `next_action`, `blocked_by` and `open_decisions`.
@@ -79,7 +79,8 @@ and blocked stops a step names still apply.
    (file/line, an exact command and its output, or a named test: the `evidence.md` bar). Reasoning
    is not evidence; an uncited row counts as No. Self-classification is unreliable even with
    citations, so always present the filled table and stop for confirmation. Confirmed: set
-   `phase: design`, skipping Recon and Grill. Any No, or no confirmation: continue to Recon.
+   `phase: discover` (light mode), skipping Recon and Grill. Any No, or no confirmation: continue
+   to Recon.
 
    Complete when acceptance criteria, exclusions, stakeholders, dependencies and ambiguities are
    accounted for, and Triage is decided.
@@ -95,15 +96,29 @@ and blocked stops a step names still apply.
 
    Complete when every claim the plan will rest on carries a citation, and what the ticket does not
    touch is still unread.
-4. **Grill** (fast-track skips it): go breadth-first. List every open decision in `decisions.md`
-   with a recommended default and show them as one table; the user accepts defaults in bulk. Use
+4. **Discover**: every viable option before any recommendation.
+   - **Trace** the change end to end first, citing each hop: what the producer really sends (a real
+     payload, not the contract), the runtime lifecycle (threads, scopes, spans), every failure
+     path, and what each consumer receives (log body or attribute, alert, email). Record it in
+     `plan.md`; an uncited hop is listed there as an assumption.
+   - Run the [`discover`](../discover/SKILL.md) skill, full mode (light for fast-track). Its brief
+     takes the capability stated with no mechanism, the acceptance criteria from `intake.md` and
+     the Trace's boundaries.
+   - The user chooses from the options card. Record the choice and the rejected options in
+     `decisions.md`, citing `discover/card.md`.
+
+   Complete when the user has chosen an option.
+5. **Grill** (fast-track skips it): go breadth-first on the chosen option. List every open
+   decision in `decisions.md` with a recommended default and show them as one table; the user
+   accepts defaults in bulk. Use
    `grilling` only on the rest, one highest-impact question at a time; update `decisions.md` after
    each answer and keep `open_decisions` aligned.
    - Cite `evidence.md` in the Evidence column; never re-explain a fact it already states. A fact
      no row template fits belongs in `evidence.md`, not a new `decisions.md` section.
    - A decision that surfaces a dependency on another repository or unscheduled work (infra
      change, observability gap) goes into the epic pack's dependency table the moment it is found.
-   - An answer that names something specific to read sends you back to Recon, then here.
+   - An answer that names something specific to read sends you back to Recon, then here. An answer
+     that rejects the chosen option sends you back to Discover.
 
    **Fog test**, right after the sweep. If any holds, stop and propose `/wayfinder`
    (user-invoked) with its local-markdown layout under `tasks/<TICKET>/map/`; no tracker writes, no
@@ -113,19 +128,9 @@ and blocked stops a step names still apply.
    known contract stays here plus cross-repo handoffs.
 
    Complete when no open question can materially change scope, behaviour or design.
-5. **Design**: options before a recommendation.
-   - **Trace** the change end to end first, citing each hop: what the producer really sends (a real
-     payload, not the contract), the runtime lifecycle (threads, scopes, spans), every failure
-     path, and what each consumer receives (log body or attribute, alert, email). Record it in
-     `plan.md`; an uncited hop is listed there as an assumption.
-   - State the capability neutrally, naming no mechanism: "carry a per-record value from trigger
-     to final log", not "widen the MDC scope".
-   - **Survey**: give that statement and the resolved dependency tree to a fresh-context subagent
-     with no design history. It fills the `plan.md` options table, one row per source: JDK, each
-     resolved module that could plausibly provide the capability, repo patterns, config-only,
-     custom. Each row cites resolved source or docs, or says "searched <where>, nothing".
-   - A rejection or "alternatives to X" reruns the survey without X's family; for a vague no, first
-     ask one question about what felt wrong. Never answer with variants of X.
+6. **Design**: plan the chosen option.
+   - `plan.md` `## Options` cites `discover/card.md` and the choice; it does not copy the card.
+   - A rejection of the chosen option, or "alternatives to X", goes back to Discover.
    - A Wayfinder map, once its decisions are closed, feeds Design.
    - Write `plan.md` with slices, failure modes and validation. A new failure path or business
      event gets its log line and level decided here; retrofitting after shipping is the expensive
@@ -136,13 +141,14 @@ and blocked stops a step names still apply.
      or not.
 
    Complete when the Design instructions above that apply are satisfied.
-6. **Break**: read [PLAN-BREAKER.md](PLAN-BREAKER.md) and run it: parallel fresh-context lanes try
+7. **Break**: read [PLAN-BREAKER.md](PLAN-BREAKER.md) and run it: parallel fresh-context lanes try
    to break `plan.md` (evidence and failure, simpler and existing, cons and blast radius). Triage
    every finding into `plan.md`'s `## Plan break`. Rerun after any material plan change.
 
    Complete when every lane is `ok` or skipped by the user, and every finding has a disposition.
-7. **Approve**: ask only once `plan.md` has the end-to-end trace, the options table and a current
-   `## Plan break` round. Present the proposed scope, options, recommendation, unresolved risks,
+8. **Approve**: ask only once `plan.md` has the end-to-end trace, the option chosen in Discover
+   and a current `## Plan break` round. Present the proposed scope, options, recommendation,
+   unresolved risks,
    plan-break counts, rejected findings and `you decide` items. Stop until the user approves
    implementation and any tracker mutations; record each approval, approver and date only in
    `status.yaml`. An approved ticket or subtask write takes a BA's point of view for QA and
@@ -150,7 +156,7 @@ and blocked stops a step names still apply.
    acceptance criteria, leave implementation detail out.
 
    Complete when `approvals.implementation` is set.
-8. **Implement**: use `start-work` in the owning repository; set `branch` and `worktree_path`
+9. **Implement**: use `start-work` in the owning repository; set `branch` and `worktree_path`
    immediately. Execute only approved slices. Each slice carries the unit tests proving its
    acceptance criteria and `plan.md`'s failure modes, written in that slice, never deferred to
    Verify or a later slice. A slice that genuinely can't be unit-tested (config, docs, no harness
@@ -162,7 +168,7 @@ and blocked stops a step names still apply.
 
    Complete when every approved slice is done with its unit tests or a reason in `plan.md`; if
    blocked, stop and return to Design.
-9. **Verify**: check every acceptance criterion and failure mode in `plan.md` has a passing test or
+10. **Verify**: check every acceptance criterion and failure mode in `plan.md` has a passing test or
    a stated reason it can't; then run the smallest relevant checks.
    - Then use `ask_user` to offer an independent `verify-change` run, with the target and a one-line
      diff stat in the form. On yes, follow that skill; in its brief set `Ticket/spec` to the tracker
@@ -178,7 +184,7 @@ and blocked stops a step names still apply.
 
    Complete when the verdict is `VERIFIED`, or `GAPS` with the unproven claims listed; only then
    hand off.
-10. **Handoff**: report changed files, known limitations and one suggested commit message.
+11. **Handoff**: report changed files, known limitations and one suggested commit message.
     - PR title and description: fill the owning repo's PR template
       (`.github/PULL_REQUEST_TEMPLATE.md` or `.github/PULL_REQUEST_TEMPLATE/`) section by section;
       free-form only when none exists. Hand it over as one `gh pr create` command that runs from
@@ -190,7 +196,7 @@ and blocked stops a step names still apply.
     - Once a PR exists, watch it per [PR-WATCH.md](PR-WATCH.md).
 
     Complete when `state: handed_off` is set.
-11. **Close**: after the user confirms the work landed, set `state: landed`. Update the tracker only with
+12. **Close**: after the user confirms the work landed, set `state: landed`. Update the tracker only with
     explicit approval. Run `session-retro`, write useful learning, then ask separately before using
     `finish-work`.
     - `learning.md` is written here, never earlier: a lesson recorded before the work lands is a

@@ -24,7 +24,7 @@ narrow judgement; never broadens scope, mutates the tracker, or makes a product 
 something outside the session, the cross-repo contract is open, or decisions won't fit one session.
 You start it with `/wayfinder`; the map lives in `tasks/<TICKET>/map/`, never the tracker.
 
-**Phase**: where a ticket sits in the eleven-step lifecycle: `shaping`, `intake`, `recon`, `grill`,
+**Phase**: where a ticket sits in the twelve-step lifecycle: `shaping`, `intake`, `recon`, `discover`, `grill`,
 `design`, `plan_break`, `approval`, `implementation`, `verification`, `handoff`, `closure`. Stored in
 `status.yaml`. See [`WORKFLOW.md`](WORKFLOW.md) for what each one does.
 
@@ -53,6 +53,7 @@ external skills. Where each comes from: [`PREREQUISITES.md`](PREREQUISITES.md).
 | Skill | Called at | What it does |
 |---|---|---|
 | `ticket-workflow` | Every step | This lifecycle itself: the skill this whole workbench exists to run |
+| `discover` | Discover; Exploring an idea; `/discover` in any session | Parallel fresh helpers search 7 fixed places; `discover-check.sh` checks the record; you choose from the options card |
 | `tracker` | Intake, Shaping, Onboarding an epic | Tracker access through the adapter set in `repositories.local.yaml` `tracker:` (Jira via `acli`, or GitHub Issues via `gh`): reads tickets/comments/pages, writes ticket bodies from the shared template |
 | `grilling` | Grill (ticket lifecycle and Shaping) | Runs after Grill's defaults table, one highest-impact question at a time on the decisions you didn't accept |
 | `wayfinder` | Grill, when the fog test trips (user-invoked) | Maps a foggy problem into research branches under `tasks/<TICKET>/map/` |
@@ -101,6 +102,7 @@ on it. Versioned like `knowledge/`, because several repos share the same outside
 | `intake.md` | Intake | Acceptance criteria, exclusions, stakeholders, dependencies, ambiguities |
 | `evidence.md` | Recon | Every claim the plan will rest on, each with a file/line, command output or doc citation |
 | `decisions.md` | Grill | One row per question answered, citing `evidence.md`; `open_decisions` tracks what's still unresolved |
+| `discover/` | Discover | `brief.md`, `facts.md`, `place-1.md`..`place-7.md` and `card.md`: the options card you choose from |
 | `plan.md` | Design | Slices, failure modes, validation, logging decisions: this repo's part of the work |
 | `cross-repo-handoff.md` | Design, only if a slice belongs elsewhere | Standalone spec for a fresh session in another repo: goal, context, exact files, guardrails, completion criteria, commit plan |
 | `handoff.md` | Verify (started), Handoff (finished) | Commands run and their outcomes, then changed files, known limitations, suggested commit message |

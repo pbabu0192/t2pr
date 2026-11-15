@@ -20,13 +20,15 @@ flowchart TD
         resume["1 · Resume\nReads status.yaml and picks up exactly where it stopped.\nNo file yet? Pulls the ticket summary and starts the task.\n📄 status.yaml"]
         intake["2 · Intake\nReads the ticket, its comments, links and parent epic.\nFlags a missing epic pack before going further.\n📄 intake.md"]
         recon["3 · Recon\nScoped by the ticket, never a broad sweep.\nEvery claim needs a citation: file/line, command output or doc.\n📄 evidence.md"]
-        grill["4 · Grill\nShows every open decision with a default; you accept in bulk, then it grills the rest one at a time.\nEach answer cites evidence.md; a new dependency goes into the epic table right away.\n📄 decisions.md"]
-        design["5 · Design\nSurveys stdlib, framework, repo patterns and config before custom code.\nWrites slices, failure modes, and what gets logged, at what level.\n📄 plan.md"]
-        pbreak["6 · Break\nParallel fresh sub-agents try to break the plan: evidence and failure, simpler options, cons and blast radius.\nEvery finding gets fixed, accepted, rejected with evidence, or goes to you.\n📄 plan.md (Plan break)"]
-        approve["7 · Approve\nPresents scope, options, recommendation and risks, then stops.\nNothing proceeds without your explicit go-ahead.\n📄 status.yaml (approvals)"]
+        discover["4 · Discover\nParallel fresh helpers search 7 fixed places for every viable option.\nYou choose from the options card: Quick, Native, Long-term.\n📄 discover/card.md"]
+        grill["5 · Grill\nOn the chosen option: shows every open decision with a default; you accept in bulk, then it grills the rest one at a time.\nEach answer cites evidence.md; a new dependency goes into the epic table right away.\n📄 decisions.md"]
+        design["6 · Design\nPlans the chosen option.\nWrites slices, failure modes, and what gets logged, at what level.\n📄 plan.md"]
+        pbreak["7 · Break\nParallel fresh sub-agents try to break the plan: evidence and failure, simpler options, cons and blast radius.\nEvery finding gets fixed, accepted, rejected with evidence, or goes to you.\n📄 plan.md (Plan break)"]
+        approve["8 · Approve\nPresents scope, options, recommendation and risks, then stops.\nNothing proceeds without your explicit go-ahead.\n📄 status.yaml (approvals)"]
 
-        resume --> intake --> recon --> grill
+        resume --> intake --> recon --> discover --> grill
         grill -- "answer names something to check" --> recon
+        grill -- "chosen option rejected" --> discover
         grill -- "no open question left" --> design --> pbreak --> approve
     end
 
@@ -37,10 +39,10 @@ flowchart TD
     approve -.->|"the other repo's slice"| elsewhere(["Fresh session, that repo\nRuns its own Implement through Close there, out of scope here."])
 
     subgraph delivery ["DELIVERY: code changes now"]
-        implement["8 · Implement\nWorks in a fresh worktree, only the approved slices.\nIf the plan doesn't hold, it stops and goes back instead of improvising.\n📄 status.yaml (branch)"]
-        verify["9 · Verify\nRuns the smallest relevant checks, then offers an independent verify-change run.\nNever runs acceptance tests itself; gives you the command instead.\n📄 handoff.md (started), verify-report.md"]
-        handoff["10 · Handoff\nReports changed files, known limitations and one suggested commit message.\nYou commit and push; it opens or merges the PR only when you ask.\n📄 handoff.md (final)"]
-        close["11 · Close\nRuns only after you confirm the work landed.\nDoes session-retro, writes learning.md, then asks before tearing down.\n📄 learning.md"]
+        implement["9 · Implement\nWorks in a fresh worktree, only the approved slices.\nIf the plan doesn't hold, it stops and goes back instead of improvising.\n📄 status.yaml (branch)"]
+        verify["10 · Verify\nRuns the smallest relevant checks, then offers an independent verify-change run.\nNever runs acceptance tests itself; gives you the command instead.\n📄 handoff.md (started), verify-report.md"]
+        handoff["11 · Handoff\nReports changed files, known limitations and one suggested commit message.\nYou commit and push; it opens or merges the PR only when you ask.\n📄 handoff.md (final)"]
+        close["12 · Close\nRuns only after you confirm the work landed.\nDoes session-retro, writes learning.md, then asks before tearing down.\n📄 learning.md"]
 
         implement -- "plan doesn't hold" --> design
         implement --> verify --> handoff --> close
@@ -82,19 +84,28 @@ the owning repo's own docs. Every claim the plan will later rest on needs a cita
 line, a command's output, or a primary doc. Where the repo and the workbench disagree, the repo
 wins on how the code works; the drift gets logged and flagged to you, never silently patched over.
 
-**4 · Grill.** Breadth first: one table of every open decision with a recommended default, so you
+**4 · Discover.** First it traces the change end to end, citing each hop. Then it lays out every
+viable option before anyone recommends one. One model in one pass finds only the options it thinks
+are typical, so the search is split across fresh helpers that search 7 fixed places: the product at
+our version, newer versions, our organisation, another layer, the wider world, a changed problem,
+and a blind helper on a second model family. A script reads the build for versions, and another
+script fails the run if any place has no record of what was searched. You get an options card with
+three slots, Quick, Native and Long-term, each a different mechanism, each with its fit against the
+acceptance criteria and a source; every other option is kept under Others. You choose; the agent
+never chooses for you. Fast-track tickets run it in light mode, one helper.
+
+**5 · Grill.** On the chosen option. Breadth first: one table of every open decision with a recommended default, so you
 accept the easy ones in bulk. Then one question at a time, only on the ones that could actually move
 scope, behaviour or design, not a checklist. Each answer is logged in `decisions.md` against the evidence it rests
 on. If an answer names something unread, it loops back to Recon before continuing rather than
-guessing. If an answer surfaces a dependency on another repo or on unscheduled work, that goes into
+guessing. If an answer rejects the chosen option, it goes back to Discover. If an answer surfaces a dependency on another repo or on unscheduled work, that goes into
 the epic's dependency table the moment it's found, not when implementation trips over it. Done when
 no remaining open question could still change the outcome.
 If the sweep shows fog (a question too vague to phrase, an answer waiting on someone outside the
 session, an open contract between repos, or more decisions than one session holds), Grill stops and
 proposes `/wayfinder`, with its map kept locally under `tasks/<TICKET>/map/`.
 
-**5 · Design.** Surveys standard library, the framework already in the build, existing repo
-patterns and config-only options before reaching for custom code. Writes `plan.md` as slices with
+**6 · Design.** Plans the option you chose in Discover. Writes `plan.md` as slices with
 failure modes and how each gets validated. Any new failure path or business event gets its logging
 decided here, as part of the design, not bolted on after the ticket ships.
 
@@ -107,26 +118,26 @@ this doesn't skip the gate. Once approved, the local slices go to Implement here
 other repo's slice starts its own Implement-through-Close run over there, out of scope for this
 ticket's delivery.
 
-**6 · Break.** Before you see the plan, three fresh sub-agents on a strong model try to break it in
+**7 · Break.** Before you see the plan, three fresh sub-agents on a strong model try to break it in
 parallel: one hunts uncited claims and untraced failure paths, one looks for a simpler or existing
 mechanism and YAGNI cuts, one lists the downsides and what else the change could break. Each finding
 lands in `plan.md` under Plan break as fixed, accepted risk, rejected with counter-evidence, or yours
 to decide. A failed lane is never read as "no findings". Any material plan change, including a
 return from Implement, reruns it. Fast-track tickets get one combined lane.
 
-**7 · Approve.** Presents the proposed scope, the options considered, a recommendation, the
+**8 · Approve.** Presents the proposed scope, the options considered, a recommendation, the
 unresolved risks and the plan-break outcome, then stops. This is a hard gate: `approvals.implementation` in `status.yaml` only
 flips to `true` on your explicit go-ahead, and any tracker mutation this step wants to make (writing a
 ticket or subtask) needs separate, specific approval, never implied by approving the plan.
 
 ## Delivery: Implement through Close, code changes now
 
-**8 · Implement.** Opens a fresh worktree via `start-work` in the owning repository and executes
+**9 · Implement.** Opens a fresh worktree via `start-work` in the owning repository and executes
 only the approved slices, nothing outside `plan.md`. If a slice turns out infeasible, or the code
 reveals something the plan didn't account for, it stops: sets `blocked`, names what changed, logs it
 in `evidence.md`, and goes back to Design rather than improvising past what you approved.
 
-**9 · Verify.** Runs the smallest checks that actually cover the change, then asks whether to run
+**10 · Verify.** Runs the smallest checks that actually cover the change, then asks whether to run
 `verify-change`: a fresh-context verifier that proves each claim with runs and sweeps for breakage.
 It gets the ticket's acceptance criteria and this workbench's `INDEX.md`, so it checks against the team's
 knowledge and lessons, but never the plan or the agent's own reasoning. Proven defects get fixed
@@ -134,10 +145,10 @@ within the approved scope, at most two rounds. It never runs acceptance tests it
 exact command and asks you to run it, and only runs it if you explicitly say to. Commands, outcomes
 and the verdict get recorded in `handoff.md`.
 
-**10 · Handoff.** Reports the changed files, any known limitations, and one suggested commit message.
+**11 · Handoff.** Reports the changed files, any known limitations, and one suggested commit message.
 You commit and push; this step never does. It opens or merges the PR only when you ask. State moves to `handed_off`.
 
-**11 · Close.** Only after you confirm the work actually landed. Runs `session-retro`, writes
+**12 · Close.** Only after you confirm the work actually landed. Runs `session-retro`, writes
 `learning.md` (never earlier, since a lesson recorded before landing is a prediction, not a
 finding), then asks separately before tearing the worktree down with `finish-work`. `state` only
 reaches `closed` once that guarded teardown succeeds.
