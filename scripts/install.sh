@@ -2,7 +2,9 @@
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-root=$(dirname "$script_dir")
+root=$(dirname "$script_dir")   # t2pr code (the engine in new mode)
+. "$script_dir/roots.sh"
+data=$data_root                 # registry and records (the data repo in new mode; else = root)
 
 command -v copilot >/dev/null 2>&1 || {
   echo "copilot (GitHub Copilot CLI) not found on PATH; install it first" >&2
@@ -21,7 +23,7 @@ worktrees_root=${2:-}
 default_repos_root="$HOME/repos"
 default_worktrees_root="$HOME/worktrees"
 
-if [ ! -f "$root/repositories.local.yaml" ]; then
+if [ ! -f "$data/repositories.local.yaml" ]; then
   echo
   echo "repositories.local.yaml does not exist yet. This registry is how ticket-captain locates"
   echo "your repository clones and the worktrees it creates for each ticket."
@@ -67,15 +69,16 @@ if [ ! -f "$root/repositories.local.yaml" ]; then
       NR == 1 { print; print "worktrees_root: " w; next }
       { print }
     ' "$tmp_registry"
-  } > "$root/repositories.local.yaml"
+  } > "$data/repositories.local.yaml"
   rm -f "$tmp_registry"
   trap - EXIT
   registry_mode="generated"
-elif ! grep -q '^worktrees_root:' "$root/repositories.local.yaml"; then
+elif ! grep -q '^worktrees_root:' "$data/repositories.local.yaml"; then
   echo "Note: repositories.local.yaml has no worktrees_root: entry." >&2
   echo "  Suggested default: $default_worktrees_root" >&2
 fi
 
+[ "$data" = "$root" ] || echo "using data repo: $data"
 echo "using checkout agent: $root/.github/agents/ticket-captain.agent.md"
 echo "using checkout skills: $root/.github/skills"
 echo
