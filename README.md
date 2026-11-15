@@ -148,10 +148,15 @@ Use this to keep client content out of t2pr. The **old mode** runs your current 
 unchanged, and stays the default. The **new mode** runs an approved t2pr commit (the engine,
 `~/.t2pr/engine`) with a separate data repo that holds only client content.
 
-Run `t2pr` at any time: it shows where you are and the next command to paste.
+Install with one command (one clone, the engine; it asks before it changes anything):
 
 ```bash
-gh repo clone pbabu0192/t2pr ~/t2pr && ~/t2pr/scripts/t2pr install   # t2pr, kickoff, prsum → ~/.local/bin
+gh api -H 'Accept: application/vnd.github.raw' repos/pbabu0192/t2pr/contents/install.sh | sh
+```
+
+Then run `t2pr` at any time: it shows where you are and the next command to paste.
+
+```bash
 t2pr mode old <current workbench>                   # old mode: same as before
 t2pr engine                                         # newest release (or: t2pr engine vX.Y.Z); asks you to approve
 t2pr copy-data <current workbench> <new data repo>  # one time, see below
