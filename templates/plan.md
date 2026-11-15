@@ -29,7 +29,20 @@ reasons are in `decisions.md`.
 
 ## Plan break
 
-Filled by the Break step; see `PLAN-BREAKER.md`.
+Filled by the Break step; see `PLAN-BREAKER.md`. Shape:
+
+Round <n>, <date>, lanes <A ok, B ok, C ok, D ok>, Readiness <ok|failed|skipped>
+
+Lane D paraphrase:
+
+```
+<lane D's answer, verbatim>
+```
+
+| Lane | Sev | Finding | Evidence | Disposition |
+|---|---|---|---|---|
+
+Readiness: GO | NO-GO per slice with the gaps
 
 ## Rollout and rollback
 

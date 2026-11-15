@@ -23,7 +23,7 @@ flowchart TD
         discover["4 · Discover\nParallel fresh helpers search 7 fixed places for every viable option.\nYou choose from the options card: Quick, Native, Long-term.\n📄 discover/card.md"]
         grill["5 · Grill\nOn the chosen option: shows every open decision with a default; you accept in bulk, then it grills the rest one at a time.\nEach answer cites evidence.md; a new dependency goes into the epic table right away.\n📄 decisions.md"]
         design["6 · Design\nPlans the chosen option.\nWrites slices, failure modes, and what gets logged, at what level.\n📄 plan.md"]
-        pbreak["7 · Break\nParallel fresh sub-agents try to break the plan: evidence and failure, simpler options, cons and blast radius.\nEvery finding gets fixed, accepted, rejected with evidence, or goes to you.\n📄 plan.md (Plan break)"]
+        pbreak["7 · Break\nParallel fresh sub-agents try to break the plan: evidence and failure, simpler options, cons and blast radius.\nA reader with only the plan says what it understood; a readiness check gives GO/NO-GO per slice.\nEvery finding gets fixed, accepted, rejected with evidence, or goes to you.\n📄 plan.md (Plan break)"]
         approve["8 · Approve\nPresents scope, options, recommendation and risks, then stops.\nNothing proceeds without your explicit go-ahead.\n📄 status.yaml (approvals)"]
 
         resume --> intake --> recon --> discover --> grill
@@ -122,11 +122,17 @@ ticket's delivery.
 parallel: one hunts uncited claims and untraced failure paths, one looks for a simpler or existing
 mechanism and YAGNI cuts, one lists the downsides and what else the change could break. Each finding
 lands in `plan.md` under Plan break as fixed, accepted risk, rejected with counter-evidence, or yours
-to decide. A failed lane is never read as "no findings". Any material plan change, including a
-return from Implement, reruns it. Fast-track tickets get one combined lane.
+to decide. A fourth sub-agent reads **only** `plan.md` and writes in a few lines what it understood
+(lane D): if a reader who was not there cannot follow the plan, it is not ready. Then a readiness
+check answers, per slice, whether a developer could build it without guessing a file, function or
+type (GO/NO-GO); a NO-GO goes back to Design. A failed lane is never read as "no findings". Any
+material plan change, including a return from Implement, reruns it. Fast-track tickets get one
+combined lane for the first three.
 
-**8 · Approve.** Presents the proposed scope, the options considered, a recommendation, the
-unresolved risks and the plan-break outcome, then stops. This is a hard gate: `approvals.implementation` in `status.yaml` only
+**8 · Approve.** Shows lane D's paraphrase first, so you can check the plan in a few lines
+instead of reading all of it. Then the proposed scope, the options considered, a recommendation,
+the unresolved risks, the plan-break outcome and any NO-GO slice for you to accept or fix, then
+stops. This is a hard gate: `approvals.implementation` in `status.yaml` only
 flips to `true` on your explicit go-ahead, and any tracker mutation this step wants to make (writing a
 ticket or subtask) needs separate, specific approval, never implied by approving the plan.
 
