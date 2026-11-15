@@ -144,7 +144,10 @@ printf '\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=new' "$T2PR_CONFIG_DIR/m
 printf '1\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=old' "$T2PR_CONFIG_DIR/mode" && ok "mode menu: 1 = old" || bad "mode menu: 1 = old"
 printf '2\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=new' "$T2PR_CONFIG_DIR/mode" && ok "mode menu: 2 = new" || bad "mode menu: 2 = new"
 
-out=$("$t2pr" 2>&1) || true
+out=$(COPILOT_HOME=$tmp/copilot "$t2pr" 2>&1) || true
+has "$out" 'scripts/install.sh' && ok "status: no guard hook → next is install.sh" || bad "status: hook next ($out)"
+mkdir -p "$tmp/copilot/hooks" && printf '{"bash": "python3 %s/scripts/guard.py"}\n' "$engine" > "$tmp/copilot/hooks/t2pr-guard.json"
+out=$(COPILOT_HOME=$tmp/copilot "$t2pr" 2>&1) || true
 has "$out" 'Ready' && ok "status: all set → ready" || bad "status: ready ($out)"
 
 # kickoff in new mode: engine code, data records

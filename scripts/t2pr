@@ -607,6 +607,8 @@ cmd_status() { # where you are, and the one next command
     next_steps "$(copy_data_step)"
   elif [ "${mode:-old}" != new ]; then
     next_steps "t2pr mode new"
+  elif ! grep -qs "$engine/scripts/guard.py" "${COPILOT_HOME:-$HOME/.copilot}/hooks/t2pr-guard.json"; then
+    next_steps "$(tilde "$engine")/scripts/install.sh   guard hook, checks and the PR skill link"
   else
     echo
     echo "🎉 Ready: kickoff <ticket> · prsum <PR> · t2pr update"

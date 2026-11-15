@@ -107,13 +107,61 @@ lifecycle and stops at a research doc and a verdict. Step-by-step detail: [`WORK
 
 ## Quick start
 
-Install the tools and external skills in [`PREREQUISITES.md`](PREREQUISITES.md) first.
+Install the tools in [`PREREQUISITES.md`](PREREQUISITES.md) first. Then one command (one clone; it
+asks before it changes anything, and you can run it again any time):
 
 ```bash
-git clone <this repo> ~/t2pr && cd ~/t2pr
-cp repositories.example.yaml repositories.local.yaml   # or let install.sh generate it
+gh api -H 'Accept: application/vnd.github.raw' repos/pbabu0192/t2pr/contents/install.sh | sh
+```
+
+It installs the newest release to `~/.t2pr/engine` (the **engine**), puts `t2pr`, `kickoff` and
+`prsum` on your PATH, and offers to comment out old `kickoff`/`prsum` aliases. Then run `t2pr` at
+any time: it shows where you are and the next command to paste.
+
+**You have a workbench already.** Keep using it (old mode), and move your client content into a
+separate **data repo** (new mode):
+
+```bash
+t2pr mode old <current workbench>                   # old mode: your workbench, unchanged
+t2pr copy-data <current workbench> <new data repo>  # one time, see below
+t2pr mode new                                       # engine + data repo (or: t2pr mode, a menu)
+~/.t2pr/engine/scripts/install.sh                   # guard hook, checks, PR skill link
+```
+
+**No workbench yet.** `t2pr init` (an empty data repo) is planned in #13. Until then, use a
+standalone workbench: see [Standalone workbench](#standalone-workbench-until-t2pr-init).
+
+**Later:** `t2pr update` shows what changed since your version, breaking changes first, and asks
+before it moves to the newest release. `t2pr help` lists all commands.
+
+### How the two modes work
+
+The **old mode** runs your current workbench, unchanged, and stays the default. The **new mode**
+runs an approved t2pr release (the engine) with a separate data repo that holds only client content.
+
+- `copy-data` stops if a session uses the old workbench, and pauses old-mode `kickoff` while it
+  runs. The old workbench can be a clone or a worktree. It copies every file (tracked, untracked,
+  ignored), checks the file list and checksums, and makes an independent repo with the full history
+  and no remote (`git clone --bare --no-local`). Then it removes the t2pr files and t2pr skills from
+  the copy. A skill t2pr does not have is a client custom skill: it stays in the data repo,
+  unchanged, so its own relative paths still work. You pick the client lines of the old
+  `AGENTS.md`; the copy keeps only those. The old workbench is not changed.
+- `t2pr engine` and `t2pr update` refuse while a new-mode session runs, and stop if t2pr adds a
+  skill with the name of a custom skill. They never change the data repo.
+- A mode change affects new sessions only. Each session keeps its engine and data root
+  (`T2PR_ENGINE_ROOT`, `T2PR_DATA_ROOT`, also in its session marker), so `init-task.sh`,
+  `status.sh`, `learnings.sh`, the tracker scripts and the guard use the right folder.
+- The two workbenches can drift. Changes are ported only on request.
+
+### Standalone workbench (until `t2pr init`)
+
+A clone of t2pr that holds its own content: the engine and the data are the same folder.
+
+```bash
+gh repo clone pbabu0192/t2pr ~/t2pr-workbench && cd ~/t2pr-workbench
+./scripts/install.sh [repos_root] [worktrees_root]      # writes repositories.local.yaml if missing
 $EDITOR repositories.local.yaml                         # repos, branch_pattern, tracker:
-./scripts/install.sh [repos_root] [worktrees_root]
+scripts/t2pr install && t2pr mode old ~/t2pr-workbench  # kickoff and prsum commands
 ```
 
 In `repositories.local.yaml` (gitignored, paths differ per person):
@@ -125,60 +173,13 @@ In `repositories.local.yaml` (gitignored, paths differ per person):
 | `worktrees_root` | Where ticket worktrees go (default `~/worktrees`); the captain gets read/write here |
 | `repositories.<name>` | `path`, `default_branch`, `branch_pattern`, `instructions` (checked during Recon) |
 
-`install.sh` checks prerequisites and the workbench (`scripts/check.sh`). If the registry is
-missing it asks for both directories, scans for clones and writes it, filling `path` and
-`default_branch`. Then add the aliases it prints and link the PR skill once:
+### Tracker access and global rules
 
-```bash
-alias kickoff='<workbench path>/scripts/start-ticket.sh'
-alias prsum='<workbench path>/scripts/pr-explain.sh'
-ln -sfn <workbench path>/.github/skills/pr-explain ~/.agents/skills/pr-explain
-```
-
-Tracker access: Jira users authenticate `acli` with their own API token (steps in
-`.github/skills/tracker/JIRA.md`); GitHub Issues users need `gh auth login`. Run `/skills reload` in
-any Copilot session that was already open. Re-run `install.sh` any time to revalidate.
-
-Optional: copy [`templates/copilot-instructions.example.md`](templates/copilot-instructions.example.md)
-to `~/.copilot/copilot-instructions.md` and edit it, for global rules that apply in every repo.
-
-### Engine and client data repo (optional)
-
-Use this to keep client content out of t2pr. The **old mode** runs your current workbench,
-unchanged, and stays the default. The **new mode** runs an approved t2pr commit (the engine,
-`~/.t2pr/engine`) with a separate data repo that holds only client content.
-
-Install with one command (one clone, the engine; it asks before it changes anything):
-
-```bash
-gh api -H 'Accept: application/vnd.github.raw' repos/pbabu0192/t2pr/contents/install.sh | sh
-```
-
-Then run `t2pr` at any time: it shows where you are and the next command to paste.
-
-```bash
-t2pr mode old <current workbench>                   # old mode: same as before
-t2pr engine                                         # newest release (or: t2pr engine vX.Y.Z); asks you to approve
-t2pr copy-data <current workbench> <new data repo>  # one time, see below
-t2pr mode new                                       # or: t2pr mode (menu)
-t2pr update                                         # later: changes since your version, breaking first
-t2pr help                                           # all commands
-```
-
-- `copy-data` stops if a session uses the old workbench, and pauses old-mode `kickoff` while it
-  runs. The old workbench can be a clone or a worktree. It copies every file (tracked, untracked,
-  ignored), checks the file list and checksums, and makes an independent repo with the full history
-  and no remote (`git clone --bare --no-local`). Then it removes the t2pr files and t2pr skills from
-  the copy. A skill t2pr does not have is a client custom skill: it stays in the data repo,
-  unchanged, so its own relative paths still work. You pick the client lines of the old `AGENTS.md`; the copy keeps only those. The old workbench is not
-  changed.
-- `t2pr engine` and `t2pr update` refuse while a new-mode session runs, and stops if t2pr adds a skill with
-  the name of a custom skill. It never changes the data repo.
-- A mode change affects new sessions only. Each session keeps its engine and data root
-  (`T2PR_ENGINE_ROOT`, `T2PR_DATA_ROOT`, also in its session marker), so `init-task.sh`,
-  `status.sh`, `learnings.sh`, the tracker scripts and the guard use the right folder.
-- Without `t2pr`, a checkout behaves as before: the engine and the data are the same folder.
-- The two workbenches can drift. Changes are ported only on request.
+Jira users authenticate `acli` with their own API token (steps in `.github/skills/tracker/JIRA.md`);
+GitHub Issues users need `gh auth login`. Run `/skills reload` in any Copilot session that was
+already open. Optional: copy
+[`templates/copilot-instructions.example.md`](templates/copilot-instructions.example.md) to
+`~/.copilot/copilot-instructions.md` for global rules that apply in every repo.
 
 **Releases.** Each merge to `main` with a `feat` or `fix` commit makes a release: a tag `vX.Y.Z` and
 GitHub release notes (semantic-release, `.github/workflows/release.yml`). `fix` = patch, `feat` =

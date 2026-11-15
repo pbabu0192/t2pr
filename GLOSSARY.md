@@ -7,10 +7,10 @@ domain.
 
 ## Concepts
 
-**`kickoff`**: the shell alias for `scripts/start-ticket.sh`. Takes a ticket key, a tracker link
+**`kickoff`**: the command for `scripts/start-ticket.sh` of the current mode (installed by `t2pr install`). Takes a ticket key, a tracker link
 (Jira or GitHub issue), or a short idea with no key at all, and opens a Copilot CLI session wired up with this workbench.
 
-**`prsum`**: the shell alias for `scripts/pr-explain.sh`. Takes a PR link or number, an optional
+**`prsum`**: the command for `scripts/pr-explain.sh` of the current mode (installed by `t2pr install`). Takes a PR link or number, an optional
 level (1 walkthrough, 2 learn) and instructions, and runs the `pr-explain` skill read-only.
 
 **Old mode / new mode**: old mode runs the old workbench, unchanged; it is the default. New mode
