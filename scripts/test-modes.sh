@@ -68,7 +68,7 @@ engine=$(CDPATH= cd -- "$T2PR_ENGINE_DIR" && pwd)
 refuse "engine: unknown sha refused" "unknown version or commit" "$t2pr" engine deadbeef --yes
 refuse "engine: unknown version refused" "unknown version or commit" "$t2pr" engine v9.9.9 --yes
 refuse "engine: a branch name is refused" "exact commit sha" "$t2pr" engine main --yes
-refuse "engine: no approval, no change" "not approved" sh -c "printf 'n\n' | '$t2pr' engine $sha1"
+out=$("$t2pr" engine "$sha1" 2>&1 </dev/null) && has "$out" 'already at' && ok "engine: same version asks nothing" || bad "engine: same version ($out)"
 
 # copy-data
 refuse "copy-data: target must not exist" "already exists" "$t2pr" copy-data "$old" "$tmp"
@@ -210,6 +210,7 @@ has "$out" 'BREAKING CHANGES' && has "$out" 'drop the old layout' && has "$out" 
   ok "update: breaking first, all changes listed, moves to newest release" || bad "update: newest release ($out)"
 out=$("$t2pr" version 2>&1)
 has "$out" 'v2.0.0 (' && ok "version: shows the release tag" || bad "version: shows the release tag ($out)"
+[ "$(printf '%s\n' "$out" | grep -c "$(basename "$data")")" -eq 1 ] && ok "version: each folder shown once" || bad "version: folder repeated ($out)"
 expect "engine: a release tag is accepted" "$t2pr" engine v1.1.0 --yes
 grep -q '^engine_version=v1.1.0 (' "$T2PR_CONFIG_DIR/mode" &&
   ok "engine: records the version" || bad "engine: records the version"
