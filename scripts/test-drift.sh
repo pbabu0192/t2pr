@@ -49,6 +49,8 @@ cat > "$tmp/data/knowledge/messaging.md" <<'EOF'
 - Wrong case | src/CLIENT.java:1 [fact]
 - From svc-gone (svc-gone) | src/x.java:1 [fact]
 - Mentions svc-b in the fact but cites svc-a | src/Client.java:3 `timeoutMs` [fact]
+- Dot path | ./src/Client.java:3 `timeoutMs` [fact]
+- Field before a dot | src/Client.java:2 `send` [fact]
 ```
 - inside a fence | src/application.yml:1
 ```
@@ -65,22 +67,28 @@ out=$(python3 -I "$root/scripts/drift.py" "$tmp/data" 2>&1); rc=$?
 [ "$rc" -eq 0 ] && ok "drift: exit 0 for a report" || bad "drift: exit code $rc"
 has "$out" '~ line 3: Publishes `orders.created`' && has "$out" 'moved to line 20' && ok "moved snippet → ~ with the new line" || bad "moved ($out)"
 has "$out" '✗ line 4: Retries via `retryLimit`' && has "$out" 'line 12 now: limit: 9' && ok "changed (:L12 form) → ✗ with the current line" || bad "changed ($out)"
-has "$out" '✗ line 6: Old client' && has "$out" 'file not found in any registered repo' && ok "file gone → ✗" || bad "file gone ($out)"
+has "$out" '? line 6: Old client' && has "$out" 'it may be in svc-gone' && ok "file in no repo here, a registered repo missing → ? (may be there)" || bad "file gone ($out)"
 has "$out" 'line 99 past end (file has 4 lines)' && ok "line past the end → ✗" || bad "past end ($out)"
 has "$out" '? line 9: Shared flag, no repo named' && has "$out" 'ambiguous: svc-a, svc-b' && ok "same file in two repos, none named → ? ambiguous" || bad "ambiguous ($out)"
 ! has "$out" 'line 8: Shared flag (svc-b)' && ok "repo named on the line wins" || bad "named repo ($out)"
 has "$out" 'unsafe path' && ok "../ path is not read" || bad "unsafe path ($out)"
 ! has "$out" 'example.com' && ! has "$out" '8080' && ! has "$out" 'inside a fence' && ! has "$out" '<file>' &&
   ok "URLs, host:port, times, code fences and <placeholders> are not sources" || bad "ignored forms ($out)"
-has "$out" 'messaging.md' && has "$out" '✓ 2 still true · 3 exist, not compared' && ok "counts: snippet ✓ vs exists-not-compared kept apart (CRLF read)" || bad "counts ($out)"
+has "$out" 'messaging.md' && has "$out" '✓ 4 still true · 3 exist, not compared' && ok "counts: snippet ✓ vs exists-not-compared kept apart (CRLF read)" || bad "counts ($out)"
 has "$out" 'external/partner.md' && has "$out" '✓ 1 still true' && ok "table row with a Citation cell (:L3)" || bad "table row ($out)"
 has "$out" 'repo svc-gone is not on this machine' && ok "a registered repo missing on disk: one warning" || bad "missing repo ($out)"
 has "$out" "line 13: Topic is \`orders.created\`" && has "$out" 'line 1 now: topic=orders.created.v2' && ok "token match: orders.created is not orders.created.v2" || bad "token match ($out)"
 has "$out" 'line 5 past end (file has 2 lines)' && ok "a range checks its end line" || bad "range ($out)"
 ! has "$out" 'app.yml:3' && ok "Windows paths are not sources" || bad "windows ($out)"
-has "$out" 'line 16: Wrong case' && has "$out" 'file not found' && ok "file case must match exactly" || bad "case ($out)"
+has "$out" 'line 16: Wrong case' && ok "file case must match exactly" || bad "case ($out)"
 has "$out" 'repo svc-gone is not on this machine: not checked' && ok "a source in a missing repo is ? (not checked), not ✗" || bad "missing repo source ($out)"
 ! has "$out" 'line 18:' && ok "a repo named only in the fact text does not win over the repo with the file" || bad "named in fact ($out)"
+! has "$out" 'line 19:' && ok "./ paths resolve" || bad "dot path ($out)"
+! has "$out" 'line 20:' && ok "a snippet followed by .field still matches (send → send()...)" || bad "boundary ($out)"
+mkdir -p "$tmp/solo/knowledge" && printf 'repos_root: %s\nrepositories:\n  svc-a:\n    path: svc-a\n' "$tmp/repos" > "$tmp/solo/repositories.local.yaml"
+printf -- '- Old client | src/OldClient.java:4\n' > "$tmp/solo/knowledge/a.md"
+o2=$(python3 -I "$root/scripts/drift.py" "$tmp/solo" 2>&1) && has "$o2" '✗ line 1: Old client' && has "$o2" 'file not found in any registered repo' &&
+  ok "file in no registered repo (all present) → ✗" || bad "file gone, all present ($o2)"
 has "$out" 'have no `snippet`' && has "$out" 'sources not checked' && ! has "$out" '🎉' && ok "footer: no 🎉 while lines are unchecked; says what was not compared" || bad "footer ($out)"
 [ "$before" = "$(cd "$tmp" && find data repos -type f -not -path '*/.git/*' | LC_ALL=C sort | xargs cksum)" ] &&
   [ -z "$(git -C "$tmp/repos/svc-a" status --porcelain)" ] && ok "read-only: no file changed" || bad "read-only"

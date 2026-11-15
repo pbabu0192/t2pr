@@ -74,19 +74,26 @@ def snippets(line, src_texts):
 
 def has(text, s):
     """s occurs in text as a whole token: orders.created does not match orders.created.v2."""
-    left = r"(?<![\w.-])" if re.match(r"[\w.-]", s[0]) else ""
-    right = r"(?![\w.-])" if re.match(r"[\w.-]", s[-1]) else ""
+    left = r"(?<!\w)(?<!\w[.-])" if re.match(r"\w", s[0]) else ""
+    right = r"(?!\w|[.-]\w)" if re.match(r"\w", s[-1]) else ""
     return re.search(left + re.escape(s) + right, text) is not None
+
+
+_LISTINGS = {}
 
 
 def exists_exact(repo_dir, rel):
     """The path exists with exactly this case (macOS file systems ignore case)."""
     cur = repo_dir
-    for part in rel.split("/"):
-        try:
-            if part not in os.listdir(cur):
-                return False
-        except OSError:
+    for part in os.path.normpath(rel).split(os.sep):
+        if part in ("", "."):
+            continue
+        if cur not in _LISTINGS:
+            try:
+                _LISTINGS[cur] = set(os.listdir(cur))
+            except OSError:
+                _LISTINGS[cur] = set()
+        if part not in _LISTINGS[cur]:
             return False
         cur = os.path.join(cur, part)
     return True
@@ -185,6 +192,8 @@ def main(argv):
                 elif not cands and named:
                     where = named[0]
                     mark, note = check(present[where], rel, n, end, snips)
+                elif not cands and missing:
+                    mark, note, where = "?", "not in any repo on this machine; it may be in " + ", ".join(missing), ""
                 elif not cands:
                     mark, note, where = "✗", "file not found in any registered repo", ""
                 else:
