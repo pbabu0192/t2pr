@@ -9,8 +9,11 @@ set -eu
 #   --offline  skip the newest-version lookup (no network)
 #   --resolve  also run the build tool to print the resolved runtime dependency tree
 #
-# Gradle only for now. Newest versions come from Maven Central; T2PR_MAVEN_SEARCH overrides
-# the search URL (tests).
+# Declared versions: Gradle only for now. Artifact repositories: read from the build files
+# (Gradle and Maven) and the user's ~/.m2/settings.xml mirrors and ~/.gradle init scripts.
+# Newest versions: each repository's standard maven-metadata.xml, user mirrors first; works
+# for Maven Central, Nexus, Artifactory and GitHub Packages alike. curl uses ~/.netrc when
+# present; the script never reads or prints credentials.
 
 usage() {
   echo 'usage: discover-facts.sh <repo-dir> [--offline] [--resolve]' >&2
@@ -31,8 +34,8 @@ for a in "$@"; do
 done
 [ -d "$repo" ] || { echo "not a directory: $repo" >&2; exit 2; }
 repo=$(CDPATH= cd -- "$repo" && pwd)
-search=${T2PR_MAVEN_SEARCH:-https://search.maven.org/solrsearch/select}
 today=$(date +%Y-%m-%d)
+central=https://repo.maven.apache.org/maven2
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
@@ -125,7 +128,62 @@ if [ "$tool" = gradle ]; then
   fi
 fi
 
-# --- newest versions (Maven Central)
+# --- artifact repositories: url<TAB>where. User-level mirrors first, because they override.
+: > "$tmp/repos"
+gradle_repos() { # file label
+  awk -v file="$2" -v central="$central" '
+    {
+      line = $0
+      if (line ~ /^[[:space:]]*(\/\/|\/\*|\*)/) next
+      if (line ~ /mavenCentral[[:space:]]*\(/) printf "%s\t%s:%d (mavenCentral())\n", central, file, NR
+      if (line ~ /google[[:space:]]*\(/) printf "https://dl.google.com/dl/android/maven2\t%s:%d (google())\n", file, NR
+      if (line ~ /gradlePluginPortal[[:space:]]*\(/) printf "https://plugins.gradle.org/m2\t%s:%d (gradlePluginPortal())\n", file, NR
+      if (match(line, /url[[:space:]]*=?[[:space:]]*(uri[[:space:]]*\()?[[:space:]]*["\x27][^"\x27]+["\x27]/) ||
+          match(line, /maven[[:space:]]*\([[:space:]]*["\x27][^"\x27]+["\x27]/)) {
+        u = substr(line, RSTART, RLENGTH); sub(/^[^"\x27]*["\x27]/, "", u); sub(/["\x27]$/, "", u)
+        printf "%s\t%s:%d\n", u, file, NR
+      }
+    }
+  ' "$1"
+}
+xml_urls() { # file label block-tag
+  awk -v file="$2" -v tag="$3" '
+    index($0, "<" tag ">") || index($0, "<" tag " ") { on = 1 }
+    on && match($0, /<url>[^<]+<\/url>/) {
+      u = substr($0, RSTART + 5, RLENGTH - 11); gsub(/[[:space:]]/, "", u)
+      printf "%s\t%s:%d\n", u, file, NR
+    }
+    index($0, "</" tag ">") { on = 0 }
+  ' "$1"
+}
+[ -f "$HOME/.m2/settings.xml" ] && xml_urls "$HOME/.m2/settings.xml" '~/.m2/settings.xml (mirror)' mirror >> "$tmp/repos"
+for f in "$HOME/.gradle/init.gradle" "$HOME/.gradle/init.gradle.kts" "$HOME"/.gradle/init.d/*.gradle "$HOME"/.gradle/init.d/*.gradle.kts; do
+  [ -f "$f" ] && gradle_repos "$f" "~${f#"$HOME"}" >> "$tmp/repos"
+done
+for f in settings.gradle.kts settings.gradle build.gradle.kts build.gradle; do
+  [ -f "$repo/$f" ] && gradle_repos "$repo/$f" "$f" >> "$tmp/repos"
+done
+if [ -f "$repo/pom.xml" ]; then
+  xml_urls "$repo/pom.xml" pom.xml repositories >> "$tmp/repos"
+  xml_urls "$repo/pom.xml" pom.xml pluginRepositories >> "$tmp/repos"
+fi
+# Keep the first source of each URL, in order.
+awk -F '\t' '{ u = $1; sub(/\/+$/, "", u) } !seen[u]++ { print u "\t" $2 }' "$tmp/repos" > "$tmp/repos.u"
+mv "$tmp/repos.u" "$tmp/repos"
+: > "$tmp/queryable"
+while IFS='	' read -r url where; do
+  case $url in
+    *'$'*) cnc "artifact repository $url ($where): URL uses a variable; not queried" ;;
+    http://*|https://*) printf '%s\n' "$url" >> "$tmp/queryable" ;;
+    *) cnc "artifact repository $url ($where): not an http(s) URL; not queried" ;;
+  esac
+done < "$tmp/repos"
+if [ ! -s "$tmp/repos" ] && [ -s "$tmp/declared" ]; then
+  cnc "artifact repositories: none declared in the build or user settings; used Maven Central"
+  printf '%s\n' "$central" > "$tmp/queryable"
+fi
+
+# --- newest versions: maven-metadata.xml from each repository in order, first answer wins
 : > "$tmp/newest"
 if [ "$offline" -eq 1 ]; then
   cnc "newest versions: skipped (--offline)"
@@ -133,8 +191,6 @@ elif [ -s "$tmp/declared" ]; then
   if ! command -v curl >/dev/null 2>&1; then
     cnc "newest versions: curl not found"
   else
-    checked=0
-    failed=0
     cut -f1,2 "$tmp/declared" | sort -u > "$tmp/coords"
     while IFS='	' read -r coord ver; do
       case $coord in
@@ -143,26 +199,37 @@ elif [ -s "$tmp/declared" ]; then
           continue
           ;;
       esac
-      g=${coord%%:*}
-      a=${coord#*:}
-      if out=$(curl -fsS --max-time 10 "$search?q=g:%22$g%22+AND+a:%22$a%22&rows=1&wt=json" 2>/dev/null); then
-        latest=$(printf '%s' "$out" | sed -n 's/.*"latestVersion":"\([^"]*\)".*/\1/p' | head -n 1)
-        if [ -n "$latest" ]; then
-          if [ "$latest" = "$ver" ]; then
-            printf -- '- %s %s (latest)\n' "$coord" "$ver" >> "$tmp/newest"
-          else
-            printf -- '- %s %s → %s\n' "$coord" "$ver" "$latest" >> "$tmp/newest"
-          fi
-          checked=$((checked + 1))
+      path=$(printf '%s' "${coord%%:*}" | tr . /)/${coord#*:}/maven-metadata.xml
+      latest=''
+      from=''
+      notes=''
+      while IFS= read -r url; do
+        code=$(curl -sS --netrc-optional --max-time 10 -o "$tmp/meta" -w '%{http_code}' "$url/$path" 2>/dev/null) || code=000
+        case $code in
+          200)
+            latest=$(sed -n 's:.*<release>\([^<]*\)</release>.*:\1:p' "$tmp/meta" | head -n 1)
+            [ -n "$latest" ] || latest=$(sed -n 's:.*<latest>\([^<]*\)</latest>.*:\1:p' "$tmp/meta" | head -n 1)
+            [ -n "$latest" ] || latest=$(sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$tmp/meta" | tail -n 1)
+            if [ -n "$latest" ]; then from=$url; break; fi
+            ;;
+          401|403) notes="$notes; $url needs credentials" ;;
+          404) ;;
+          *) notes="$notes; $url did not answer" ;;
+        esac
+      done < "$tmp/queryable"
+      if [ -n "$latest" ]; then
+        if [ "$latest" = "$ver" ]; then
+          printf -- '- %s %s (latest) | %s\n' "$coord" "$ver" "$from" >> "$tmp/newest"
         else
-          cnc "newest version of $coord: not found on Maven Central"
+          printf -- '- %s %s → %s | %s\n' "$coord" "$ver" "$latest" "$from" >> "$tmp/newest"
         fi
+      elif [ -n "$notes" ]; then
+        cnc "newest version of $coord:${notes#;}"
       else
-        failed=$((failed + 1))
-        cnc "newest version of $coord: Maven Central did not answer"
+        cnc "newest version of $coord: not found in any artifact repository"
       fi
     done < "$tmp/coords"
-    [ "$checked" -gt 0 ] && printf '\nSource: Maven Central search, checked %s.\n' "$today" >> "$tmp/newest"
+    [ -s "$tmp/newest" ] && printf '\nSource: maven-metadata.xml per repository, checked %s.\n' "$today" >> "$tmp/newest"
   fi
 fi
 
@@ -194,6 +261,12 @@ printf 'Collected: %s at commit %s by discover-facts.sh\n\n' "$today" "$commit"
 printf '## Build\n\n'
 if [ -n "$tool" ]; then printf -- '- Tool: %s\n' "$tool"; else printf -- '- Tool: none supported found\n'; fi
 printf -- '- Repo docs:%s\n' "${docs:- none}"
+printf '\n## Artifact repositories\n\n'
+if [ -s "$tmp/repos" ]; then
+  awk -F '\t' '{ printf "- %s | %s\n", $1, $2 }' "$tmp/repos"
+else
+  printf 'none declared\n'
+fi
 printf '\n## Declared versions\n\n'
 if [ -s "$tmp/declared" ]; then
   sort -u "$tmp/declared" | awk -F '\t' '{ printf "- %s %s | %s\n", $1, $2, $3 }'

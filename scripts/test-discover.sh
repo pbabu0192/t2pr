@@ -164,6 +164,31 @@ dependencies {
     implementation(libs.micronaut.http.client)
     testImplementation('org.junit.jupiter:junit-jupiter:5.10.0')
 }
+repositories {
+    mavenCentral()
+    maven { url = uri("https://nexus.example.com/repository/maven-public/") }
+    maven { url "$internalRepo/libs" }
+}
+EOF
+cat > "$repo/settings.gradle.kts" <<'EOF'
+dependencyResolutionManagement {
+    repositories {
+        maven("https://artifactory.example.com/artifactory/libs-release")
+    }
+}
+EOF
+home=$tmp/home
+mkdir -p "$home/.m2"
+cat > "$home/.m2/settings.xml" <<'EOF'
+<settings>
+  <mirrors>
+    <mirror>
+      <id>company</id>
+      <url>https://mirror.example.com/maven2</url>
+      <mirrorOf>*</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>
 EOF
 printf 'micronautVersion=4.6.2\nkotlinVersion = 1.9.24\norg.gradle.jvmargs=-Xmx2g\nacmeSdkVersion=7.1\n' > "$repo/gradle.properties"
 cat > "$repo/gradle/libs.versions.toml" <<'EOF'
@@ -177,7 +202,7 @@ kafka = "org.apache.kafka:kafka-clients:3.7.0"
 EOF
 : > "$repo/AGENTS.md"
 
-out=$("$facts" "$repo" --offline) || no "facts --offline must succeed: $out"
+out=$(HOME=$home "$facts" "$repo" --offline) || no "facts --offline must succeed: $out"
 for want in \
   '- Tool: gradle' \
   '- Repo docs: AGENTS.md' \
@@ -196,39 +221,103 @@ for want in \
 done
 if printf '%s\n' "$out" | grep -q 'jvmargs'; then no "facts must ignore non-version properties"; fi
 
-# Newest versions through a fake curl; one coordinate gets no answer.
+for want in \
+  '## Artifact repositories' \
+  '- https://mirror.example.com/maven2 | ~/.m2/settings.xml (mirror):5' \
+  '- https://artifactory.example.com/artifactory/libs-release | settings.gradle.kts:3' \
+  '- https://repo.maven.apache.org/maven2 | build.gradle.kts:10 (mavenCentral())' \
+  '- https://nexus.example.com/repository/maven-public | build.gradle.kts:11' \
+  '- artifact repository $internalRepo/libs (build.gradle.kts:12): URL uses a variable; not queried'; do
+  printf '%s\n' "$out" | grep -Fq -- "$want" || no "facts repositories missing: $want"
+done
+first_repo=$(printf '%s\n' "$out" | sed -n '/^## Artifact repositories/,/^## /p' | grep '^- ' | head -n 1)
+case $first_repo in *mirror.example.com*) ;; *) no "user-level mirrors must come first, got: $first_repo" ;; esac
+
+# Newest versions through a fake curl that serves maven-metadata.xml per repository.
 mkdir -p "$tmp/bin"
-cat > "$tmp/bin/curl" <<'EOF'
+cat > "$tmp/bin/curl" <<EOF
 #!/bin/sh
-case "$*" in
-  *kafka-clients*) exit 7 ;;
-  *a:%22vavr%22*) echo '{"response":{"docs":[{"latestVersion":"0.10.5"}]}}' ;;
-  *micronaut-http-client*) echo '{"response":{"docs":[{"latestVersion":"4.10.0"}]}}' ;;
-  *reactor-core*) echo '{"response":{"docs":[{"latestVersion":"3.6.5"}]}}' ;;
-  *) echo '{"response":{"docs":[]}}' ;;
+log=$tmp/curl.log
+EOF
+cat >> "$tmp/bin/curl" <<'EOF'
+out=''
+url=''
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    -o) out=$2; shift ;;
+    -w|--max-time) shift ;;
+    -*) ;;
+    *) url=$1 ;;
+  esac
+  shift
+done
+echo "$url" >> "$log"
+meta() { printf '<metadata><versioning>%s</versioning></metadata>\n' "$1" > "$out"; printf 200; }
+case $url in
+  https://mirror.example.com/*) printf 401 ;;
+  https://artifactory.example.com/*/org/apache/kafka/kafka-clients/*) meta '<release>3.8.0</release>' ;;
+  https://artifactory.example.com/*) printf 404 ;;
+  https://repo.maven.apache.org/*/io/vavr/vavr/*) meta '<latest>0.10.6-RC1</latest><release>0.10.5</release>' ;;
+  https://repo.maven.apache.org/*/io/projectreactor/reactor-core/*) meta '<latest>3.6.5</latest>' ;;
+  https://repo.maven.apache.org/*/io/micronaut/micronaut-http-client/*) meta '<versions><version>4.9.0</version><version>4.10.0</version></versions>' ;;
+  https://repo.maven.apache.org/*) printf 404 ;;
+  https://nexus.example.com/*) printf 000; exit 28 ;;
+  *) printf 404 ;;
 esac
 EOF
 chmod +x "$tmp/bin/curl"
-out=$(PATH="$tmp/bin:$PATH" "$facts" "$repo") || no "facts online must succeed: $out"
+out=$(HOME=$home PATH="$tmp/bin:$PATH" "$facts" "$repo") || no "facts online must succeed: $out"
 for want in \
-  '- io.vavr:vavr 0.10.4 → 0.10.5' \
+  '- io.vavr:vavr 0.10.4 → 0.10.5 | https://repo.maven.apache.org/maven2' \
+  '- org.apache.kafka:kafka-clients 3.7.0 → 3.8.0 | https://artifactory.example.com/artifactory/libs-release' \
+  '- io.projectreactor:reactor-core 3.6.5 (latest) | https://repo.maven.apache.org/maven2' \
+  '- io.micronaut:micronaut-http-client (from platform/BOM) → 4.10.0 | https://repo.maven.apache.org/maven2' \
   '- newest version of property micronautVersion: no Maven coordinate; look it up in the product' \
-  '- io.projectreactor:reactor-core 3.6.5 (latest)' \
-  'Source: Maven Central search, checked' \
-  '- newest version of org.apache.kafka:kafka-clients: Maven Central did not answer' \
-  '- newest version of org.junit.jupiter:junit-jupiter: not found on Maven Central'; do
+  '- newest version of org.junit.jupiter:junit-jupiter: https://mirror.example.com/maven2 needs credentials; https://nexus.example.com/repository/maven-public did not answer' \
+  'Source: maven-metadata.xml per repository, checked'; do
   printf '%s\n' "$out" | grep -Fq -- "$want" || no "facts online output missing: $want"
 done
+grep -Fq 'https://repo.maven.apache.org/maven2/io/vavr/vavr/maven-metadata.xml' "$tmp/curl.log" ||
+  no "facts must request <repo>/<group path>/<artifact>/maven-metadata.xml"
+if grep -q 'internalRepo' "$tmp/curl.log"; then no "facts must not query a URL with a variable"; fi
+
+# No repositories anywhere: fall back to Maven Central and say so.
+mkdir -p "$tmp/norepo" "$tmp/emptyhome"
+printf '// maven { url "https://old.example.com/maven" }\ndependencies {\n    implementation("io.vavr:vavr:0.10.4")\n}\n' > "$tmp/norepo/build.gradle"
+out=$(HOME=$tmp/emptyhome PATH="$tmp/bin:$PATH" "$facts" "$tmp/norepo")
+printf '%s\n' "$out" | grep -Fq -- '- artifact repositories: none declared in the build or user settings; used Maven Central' &&
+  printf '%s\n' "$out" | grep -Fq -- '- io.vavr:vavr 0.10.4 → 0.10.5 | https://repo.maven.apache.org/maven2' ||
+  no "facts must fall back to Maven Central and report it: $out"
+
+# Maven pom.xml repositories are read too.
+mkdir -p "$tmp/mvn"
+cat > "$tmp/mvn/pom.xml" <<'EOF'
+<project>
+  <repositories>
+    <repository>
+      <id>internal</id>
+      <url>https://nexus.example.com/repository/releases</url>
+    </repository>
+  </repositories>
+  <distributionManagement>
+    <repository><url>https://deploy.example.com/not-a-source</url></repository>
+  </distributionManagement>
+</project>
+EOF
+out=$(HOME=$tmp/emptyhome "$facts" "$tmp/mvn" --offline)
+printf '%s\n' "$out" | grep -Fq -- '- https://nexus.example.com/repository/releases | pom.xml:5' ||
+  no "facts must list pom.xml repositories: $out"
+if printf '%s\n' "$out" | grep -q 'deploy.example.com'; then no "facts must not list distributionManagement as a source"; fi
 
 # Unsupported build tool is reported, not hidden.
 mkdir -p "$tmp/npm"
 printf '{}' > "$tmp/npm/package.json"
-out=$("$facts" "$tmp/npm" --offline)
+out=$(HOME=$tmp/emptyhome "$facts" "$tmp/npm" --offline)
 printf '%s\n' "$out" | grep -Fq -- '- build tool for package.json: not supported yet (Gradle only)' ||
   no "facts must report an unsupported build tool under Could not check"
 
 # --resolve without a wrapper is reported.
-out=$("$facts" "$repo" --offline --resolve)
+out=$(HOME=$home "$facts" "$repo" --offline --resolve)
 printf '%s\n' "$out" | grep -Fq -- '- dependency tree: no ./gradlew in the repo' ||
   no "facts --resolve must report a missing gradlew"
 
