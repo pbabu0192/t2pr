@@ -12,6 +12,7 @@ guessing. The main agent records every result and what was done with it. Nothing
   handling, validation. This includes every return to Design from Implement or Verify.
 - Tasks already past `approval` when this step was introduced don't rewind; they run it on their
   next return to Design.
+- Each return to Design starts a new Break run; the round cap below applies per run.
 
 ## Lanes
 
@@ -27,7 +28,14 @@ breakers to. A–C use the breaker brief; D uses the reader brief (the plan path
 
 ## Briefs
 
-Pass only paths, never your reasoning, a plan summary or earlier breaker output.
+Pass only paths, never your reasoning, a plan summary or earlier breaker output. `plan.md` holds
+earlier rounds under `## Plan break`, so every lane and Readiness gets a copy without that section:
+
+```sh
+awk '/^## Plan break/{s=1;next} s&&/^## /{s=0} !s' plan.md > plan.review.md
+```
+
+`<plan.md path>` in the briefs below means that copy.
 
 Breaker brief (A–C):
 
@@ -57,25 +65,29 @@ could not resolve from the plan alone, or "none"). No findings, no advice. Stop 
 After the last breaker round, one fresh sub-agent (same model) checks every slice:
 
 ```
-You implement slices exactly as written. Read-only; you may read the repo to confirm names exist.
-Plan: <plan.md path>   Repo: <repo path>
+You implement slices exactly as written. Read-only; you may read the repos to confirm names exist.
+Plan: <plan.md path>   Repos: <one path per repo the plan changes>
 For each slice: GO or NO-GO. A NO-GO lists each file, function, type or value you would have to
 guess, with the candidates you found (path:line). At most 10 lines. Stop after 10 minutes.
 ```
 
 - A NO-GO returns to Design. A fix that is a material change reruns the affected lanes, D and
-  Readiness (it counts toward the round cap). A small fix (a name or a type added) reruns
-  Readiness only.
-- A fix that Readiness triggered always gets one Readiness rerun, even at the round cap; that rerun
-  is not a round. The cap only stops further fix-and-rerun cycles.
+  Readiness (it counts toward the round cap). A small fix reruns Readiness only: small means it
+  adds or corrects a name, type or path and changes no behaviour, slice, contract or failure
+  handling.
+- A fix that Readiness triggered always gets one rerun of Readiness, and of D if the fix was
+  material, even at the round cap; that rerun is not a round. The cap only stops further
+  fix-and-rerun cycles, so Approve never shows a paraphrase or a readiness result older than the plan.
 - A NO-GO left after that goes to Approve, which asks the user per slice whether to accept it.
 
 ## Triage
 
 Add `## Plan break` to `plan.md`: `Round <n>, <date>, lanes <A ok, B ok, C failed, D ok>, Readiness
-<ok|failed>`, then:
+<ok|failed|skipped>` (each lane `ok`, `failed` or `skipped`; `ok` means it ran, whatever it found),
+then:
 
-- `Lane D paraphrase`: lane D's answer, verbatim, in a fenced block.
+- `Lane D paraphrase`: lane D's answer, verbatim, in a fenced block (use a longer fence, e.g. ````,
+  if the answer contains ```), or `D skipped: no paraphrase`.
 - One row per finding, duplicates across lanes merged:
 
 | Lane | Sev | Finding | Evidence | Disposition |
@@ -86,8 +98,9 @@ Add `## Plan break` to `plan.md`: `Round <n>, <date>, lanes <A ok, B ok, C faile
 Disposition is one of: `fixed` (what changed in `plan.md`), `accepted risk` (why), `rejected`
 (counter-evidence, `path:line`), `you decide`. Keep rejected rows; Approve shows them.
 
-- Each `Unclear` item in the paraphrase is a lane D finding (major). It is `fixed` only when the plan
-  changed and lane D reran without it; otherwise `you decide`. The main agent compares the
+- Each `Unclear` item in the paraphrase is a lane D finding (major). Clarify the plan, then rerun D
+  only, once per run, not counted as a round. The item is `fixed` when that rerun no longer lists
+  it; otherwise `you decide`. The main agent compares the
   paraphrase with the plan: a paraphrase that contradicts the plan is a blocker (the plan misleads).
 - A lane (A–D) or Readiness that fails, times out or returns nothing is not zero findings. Retry it
   once; then mark it failed. Approve needs each one `ok` or a user-approved skip, recorded in the

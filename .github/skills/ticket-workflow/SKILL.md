@@ -145,9 +145,10 @@ and blocked stops a step names still apply.
    `plan.md` (evidence, simpler, blast radius), lane D reads only the plan and paraphrases it, then
    Readiness gives GO/NO-GO per slice. Triage all into `## Plan break`; rerun after material changes.
 
-   Complete when lanes A–D and Readiness are `ok` or user-skipped, and every finding has a disposition.
+   Complete when lanes A–D and Readiness ran (`ok`) or were user-skipped, and every finding has a
+   disposition.
 8. **Approve**: ask only once `plan.md` has the end-to-end trace, the option chosen in Discover
-   and a current `## Plan break` round. Show the lane D paraphrase first, then scope, options,
+   and a current `## Plan break` round. Show the lane D paraphrase (or "D skipped") first, then scope, options,
    recommendation, risks, plan-break counts, rejected findings, `you decide` items and each
    NO-GO slice to accept or fix. Stop until the user approves
    implementation and any tracker mutations; record each approval, approver and date only in

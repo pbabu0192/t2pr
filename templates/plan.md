@@ -31,7 +31,7 @@ reasons are in `decisions.md`.
 
 Filled by the Break step; see `PLAN-BREAKER.md`. Shape:
 
-Round <n>, <date>, lanes <A ok, B ok, C ok, D ok>, Readiness <ok|failed>
+Round <n>, <date>, lanes <A ok, B ok, C ok, D ok>, Readiness <ok|failed|skipped>
 
 Lane D paraphrase:
 
