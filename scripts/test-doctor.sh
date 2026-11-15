@@ -17,6 +17,7 @@ printf '[user]\n\tname = t\n\temail = dev@example.invalid\n[init]\n\tdefaultBran
 printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/copilot"
 printf '#!/bin/sh\necho "Site: acme.atlassian.net"\nexit 0\n' > "$tmp/bin/acli"
 printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/gh"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/kickoff"   # installed by t2pr install; doctor checks it
 chmod +x "$tmp/bin"/*
 PATH=$tmp/bin:$PATH; export PATH
 
