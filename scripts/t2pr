@@ -10,8 +10,10 @@ usage: t2pr kickoff [args]          start-ticket.sh of the current mode
        t2pr mode                    show the modes and choose one (menu)
        t2pr mode old [<workbench>]  old mode: the old workbench, unchanged
        t2pr mode new                new mode: engine + data repo
-       t2pr engine <sha> [--from <git url or path>] [--yes]
+       t2pr engine <vX.Y.Z|sha> [--from <git url or path>] [--yes]
                                     install or update the approved engine
+       t2pr update [--yes]          show what changed since your version; approve the newest
+       t2pr version                 engine version, mode and folders
        t2pr copy-data [--keep "<n> ..."|all|none] <old workbench> <new data repo>
                                     one-time copy of the client data
        t2pr install [<bin dir>]     copy this command to ~/.local/bin (or <bin dir>)
@@ -113,7 +115,7 @@ show_modes() {
   mode=$(cfg mode); mode=${mode:-old}
   engine=$(cfg engine)
   sha=''
-  [ -n "$engine" ] && sha=$(git -C "$engine" rev-parse --short HEAD 2>/dev/null || true)
+  [ -n "$engine" ] && sha=$(version_of "$engine" HEAD 2>/dev/null || true)
   echo "current mode: $mode"
   echo "  1) old  $(cfg old)"
   echo "  2) new  engine ${engine:-(not set)}${sha:+ @ $sha}, data $(cfg data)"
@@ -157,6 +159,35 @@ custom_skills() { # client custom skills: the skill folders in the data repo
   for d in "$data"/.github/skills/*/; do [ -d "$d" ] && basename "$d"; done
 }
 
+version_of() { # <engine dir> <commit>: vX.Y.Z (sha) if a release tag points at it, else the short sha
+  vs=$(git -C "$1" rev-parse --short "$2")
+  vt=$(git -C "$1" tag -l 'v[0-9]*' --points-at "$2" --sort=-v:refname | head -n 1)
+  echo "${vt:+$vt }${vt:+(}$vs${vt:+)}"
+}
+
+cmd_update() {
+  dir=$(cfg engine)
+  [ -d "$dir/.git" ] || die "no engine; run: t2pr engine <vX.Y.Z> --from <repo>"
+  from=$(cfg source)
+  [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+  latest=$(git -C "$dir" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
+  [ -n "$latest" ] || die "no release yet (no vX.Y.Z tag)"
+  if [ "$(git -C "$dir" rev-parse "refs/tags/$latest^{commit}")" = "$(git -C "$dir" rev-parse HEAD)" ]; then
+    echo "up to date: $latest"
+    return 0
+  fi
+  breaking=$(git -C "$dir" log --no-merges --format='%h %s%n%b' "HEAD..refs/tags/$latest" |
+    grep -E '^[0-9a-f]+ [a-z]+(\([^)]*\))?!:|BREAKING CHANGE' || true)
+  [ -z "$breaking" ] || printf 'BREAKING CHANGES (read first):\n%s\n\n' "$(printf '%s\n' "$breaking" | sed 's/^/  /')"
+  cmd_engine "$latest" "$@"
+}
+
+cmd_version() {
+  show_modes
+  echo "  data repo: $(cfg data)"
+  echo "  old workbench: $(cfg old)"
+}
+
 cmd_engine() {
   sha='' from='' yes=0
   while [ "$#" -gt 0 ]; do
@@ -168,8 +199,11 @@ cmd_engine() {
     esac
   done
   [ -n "$sha" ] || usage
+  # A release tag (vX.Y.Z) or an exact sha; never a branch, which can move.
   case $sha in
-    *[!0-9a-f]*|?|??|???|????|?????|??????) die "give the exact commit sha you approve (7 to 40 hex characters), not a branch or tag: $sha" ;;
+    v[0-9]*.[0-9]*.[0-9]*) ref="refs/tags/$sha" ;;
+    *[!0-9a-f]*|?|??|???|????|?????|??????) die "give a release version (vX.Y.Z) or the exact commit sha you approve, not a branch: $sha" ;;
+    *) ref=$sha ;;
   esac
   dir=${T2PR_ENGINE_DIR:-$(cfg engine)}
   dir=${dir:-$HOME/.t2pr/engine}
@@ -190,7 +224,7 @@ $(git -C "$dir" status --short)"
     [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
   fi
   dir=$(abs "$dir")
-  full=$(git -C "$dir" rev-parse --verify -q "$sha^{commit}") || die "unknown commit: $sha"
+  full=$(git -C "$dir" rev-parse --verify -q "$ref^{commit}") || die "unknown version or commit: $sha"
   for name in $(custom_skills); do
     if git -C "$dir" cat-file -e "$full:.github/skills/$name" 2>/dev/null; then
       die "t2pr $sha has a skill named '$name', the same as your custom skill in $(cfg data); rename the custom skill first"
@@ -198,7 +232,7 @@ $(git -C "$dir" status --short)"
   done
   if cur=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null); then
     echo "engine $dir: $(git -C "$dir" rev-parse --short "$cur") → $(git -C "$dir" rev-parse --short "$full")"
-    git -C "$dir" log --oneline "$cur..$full" | sed 's/^/  /'
+    git -C "$dir" log --oneline --no-merges "$cur..$full" | sed 's/^/  /'
   else
     echo "engine $dir: new install at $(git -C "$dir" rev-parse --short "$full")"
     git -C "$dir" log --oneline -5 "$full" | sed 's/^/  /'
@@ -213,6 +247,7 @@ $(git -C "$dir" status --short)"
   trap - EXIT
   cfg_set engine "$dir"
   cfg_set engine_sha "$full"
+  cfg_set engine_version "$(version_of "$dir" "$full")"
   [ -z "$from" ] || cfg_set source "$from"
   echo "engine at $(git -C "$dir" rev-parse --short HEAD); custom skills (data repo, not touched): $(custom_skills | tr '\n' ' ')"
 }
@@ -382,6 +417,8 @@ case $cmd in
   engine) cmd_engine "$@" ;;
   copy-data) cmd_copy_data "$@" ;;
   install) cmd_install "$@" ;;
+  update) cmd_update "$@" ;;
+  version|--version) cmd_version ;;
   -h|--help) usage ;;
   *) usage ;;
 esac

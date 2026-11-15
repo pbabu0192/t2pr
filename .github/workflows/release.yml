@@ -1,0 +1,31 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # tag and GitHub Release only; no commits to main
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Workbench checks
+        run: sh scripts/check.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: semantic-release (tag vX.Y.Z + release notes)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm install --no-save --no-package-lock semantic-release@24.2.0 conventional-changelog-conventionalcommits@8.0.0
+          npx --no-install semantic-release

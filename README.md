@@ -152,9 +152,11 @@ unchanged, and stays the default. The **new mode** runs an approved t2pr commit 
 scripts/t2pr install                                # copies the command to ~/.local/bin/t2pr
 alias kickoff='t2pr kickoff'; alias prsum='t2pr prsum'
 t2pr mode old <current workbench>                   # old mode: same as before
-t2pr engine <sha> --from <t2pr repo>                # shows the commits, asks you to approve
+t2pr engine <vX.Y.Z> --from <t2pr repo>             # a release (or an exact sha); shows the changes, asks you to approve
 t2pr copy-data <current workbench> <new data repo>  # one time, see below
 t2pr mode                                           # menu; or: t2pr mode new | old
+t2pr update                                         # later: changes since your version, breaking first; approve the newest
+t2pr version                                        # engine version, mode and folders
 ```
 
 - `copy-data` stops if a session uses the old workbench, and pauses old-mode `kickoff` while it
@@ -164,13 +166,19 @@ t2pr mode                                           # menu; or: t2pr mode new | 
   the copy. A skill t2pr does not have is a client custom skill: it stays in the data repo,
   unchanged, so its own relative paths still work. You pick the client lines of the old `AGENTS.md`; the copy keeps only those. The old workbench is not
   changed.
-- `t2pr engine <sha>` refuses while a new-mode session runs, and stops if t2pr adds a skill with
+- `t2pr engine` and `t2pr update` refuse while a new-mode session runs, and stops if t2pr adds a skill with
   the name of a custom skill. It never changes the data repo.
 - A mode change affects new sessions only. Each session keeps its engine and data root
   (`T2PR_ENGINE_ROOT`, `T2PR_DATA_ROOT`, also in its session marker), so `init-task.sh`,
   `status.sh`, `learnings.sh`, the tracker scripts and the guard use the right folder.
 - Without `t2pr`, a checkout behaves as before: the engine and the data are the same folder.
 - The two workbenches can drift. Changes are ported only on request.
+
+**Releases.** Each merge to `main` with a `feat` or `fix` commit makes a release: a tag `vX.Y.Z` and
+GitHub release notes (semantic-release, `.github/workflows/release.yml`). `fix` = patch, `feat` =
+minor, `feat!` or `BREAKING CHANGE` = major. `chore`, `docs` and the like make no release. PR titles
+must follow Conventional Commits; CI (`.github/workflows/ci.yml`) checks the title and runs
+`scripts/check.sh` on every PR.
 
 ## Daily use
 
@@ -232,6 +240,7 @@ CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code lea
 | `templates/` | Per-ticket record templates | versioned |
 | `scripts/` | `start-ticket.sh`, `pr-explain.sh`, `pr-page.sh`, `install.sh`, `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh`, `discover-facts.sh`, `discover-check.sh`, `t2pr` (modes, engine, copy-data), `roots.sh` (engine and data root); tests `test-discover.sh`, `test-pr-page.sh`, `test-modes.sh` | versioned |
 | `.github/ISSUE_TEMPLATE/` | Issue formats for workbench features and bugs | versioned |
+| `.github/workflows/`, `.releaserc.json` | CI on every PR; release (tag + notes) on merge to `main` | versioned |
 | `tasks/<TICKET>/` | shared intake, decisions, learning; one `<REPO>/` folder each with the `status.yaml` resume point + records | local, gitignored |
 | `proposals/<slug>/`, `prs/<repo>-<n>/` | Shaping runs; PR notes with no ticket | local, gitignored |
 | `verify-change/`, `repositories.local.yaml` | Verifier output; your registry | local, gitignored |
