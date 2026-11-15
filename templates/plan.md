@@ -15,17 +15,15 @@
 
 Assumptions (hops with no citation):
 
-## Options surveyed
+## Options
 
-Capability (no mechanism named):
-
-| Source | Option | Citation | Fit | Rejection reason |
-|---|---|---|---|---|
+Chosen in Discover: <option and mechanism>, see `discover/card.md`. Rejected options and the
+reasons are in `decisions.md`.
 
 ## Implementation slices
 
 | Slice | Owning-repo change | Dependency | Verification |
-|---|---|---|---|---|
+|---|---|---|---|
 
 ## Failure modes
 

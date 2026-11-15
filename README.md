@@ -44,7 +44,7 @@ what went wrong last time, the traps that are easy to fall into.
 flowchart LR
     you(["You"]) -->|"kickoff PROJ-123"| launcher["scripts/start-ticket.sh\nallow-all + deny list"]
     launcher --> captain["ticket-captain agent\n(coordinator)"]
-    captain --> skill["ticket-workflow skill\n10-step lifecycle + gates"]
+    captain --> skill["ticket-workflow skill\n12-step lifecycle + gates"]
 
     skill <-->|"read; write only on approval"| tracker[("tracker skill\nJira (acli) or GitHub Issues (gh)")]
     skill -->|"INDEX.md picks what to load"| kb[("Knowledge layer\nknowledge/ technologies/\nexternal/ epics/")]
@@ -58,7 +58,7 @@ flowchart LR
 
 ## Lifecycle
 
-Eleven phases. The first seven are **planning** (no code changes). The last four are **delivery**.
+Twelve phases. The first eight are **planning** (no code changes). The last four are **delivery**.
 🛑 = human gate: the agent stops, notifies you, and waits.
 
 ```mermaid
@@ -76,23 +76,25 @@ flowchart TD
         resume["1 · Resume\n📄 status.yaml"]
         intake["2 · Intake\nticket, comments, links, parent\n📄 intake.md"]
         recon["3 · Recon\nread owning repo, cite evidence\n📄 evidence.md"]
-        grill["4 · Grill\none question at a time\n📄 decisions.md"]
-        design["5 · Design\nslices, risks, validation\n📄 plan.md"]
-        pbreak["6 · Break\nsub-agents try to break the plan\n📄 plan.md (Plan break)"]
-        approve["7 · Approve 🛑\nscope + plan\n📄 status.yaml (approvals)"]
+        discover["4 · Discover 🛑\n7 places, parallel helpers,\nyou choose from the options card\n📄 discover/card.md"]
+        grill["5 · Grill\nchosen option, one question at a time\n📄 decisions.md"]
+        design["6 · Design\nslices, risks, validation\n📄 plan.md"]
+        pbreak["7 · Break\nsub-agents try to break the plan\n📄 plan.md (Plan break)"]
+        approve["8 · Approve 🛑\nscope + plan\n📄 status.yaml (approvals)"]
 
-        resume --> intake --> recon --> grill
+        resume --> intake --> recon --> discover --> grill
         grill -- "answer names something to check" --> recon
+        grill -- "chosen option rejected" --> discover
         grill -- "no open question left" --> design --> pbreak --> approve
     end
 
     approve == "🛑 approvals.implementation: true" ==> implement
 
     subgraph delivery ["DELIVERY: code changes now"]
-        implement["8 · Implement\nfresh worktree, approved slices only\n📄 status.yaml (branch)"]
-        verify["9 · Verify\nsmallest checks + verify-change\n📄 handoff.md (started)"]
-        handoff["10 · Handoff\nchanged files + commit message\nyou commit and push\n📄 handoff.md (final)"]
-        close["11 · Close 🛑\nafter it lands: retro, learning,\nteardown only on approval\n📄 learning.md"]
+        implement["9 · Implement\nfresh worktree, approved slices only\n📄 status.yaml (branch)"]
+        verify["10 · Verify\nsmallest checks + verify-change\n📄 handoff.md (started)"]
+        handoff["11 · Handoff\nchanged files + commit message\nyou commit and push\n📄 handoff.md (final)"]
+        close["12 · Close 🛑\nafter it lands: retro, learning,\nteardown only on approval\n📄 learning.md"]
 
         implement -- "plan doesn't hold" --> design
         implement --> verify --> handoff --> close
