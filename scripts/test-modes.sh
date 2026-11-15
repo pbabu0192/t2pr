@@ -253,6 +253,12 @@ grep -q '^engine_version=v1.1.0 (' "$T2PR_CONFIG_DIR/mode" &&
 mkdir -p "$src/.github/skills/acme-deploy" && echo x > "$src/.github/skills/acme-deploy/SKILL.md"
 git -C "$src" add -A && git -C "$src" commit -qm 'feat: clash'
 refuse "engine update: stops on a skill name clash" "same as your custom skill" "$t2pr" engine "$(git -C "$src" rev-parse HEAD)" --yes
+# the installed t2pr command (a copy) follows the engine
+mkdir -p "$tmp/bin2" && { cat "$t2pr"; echo '# an older copy'; } > "$tmp/bin2/t2pr" && chmod +x "$tmp/bin2/t2pr"
+out=$("$tmp/bin2/t2pr" engine v2.0.0 --yes 2>&1) || true
+cmp -s "$engine/scripts/t2pr" "$tmp/bin2/t2pr" && has "$out" 't2pr command refreshed' &&
+  ok "engine update: refreshes the installed t2pr command" || bad "engine update: refresh command ($out)"
+"$t2pr" engine v1.1.0 --yes >/dev/null 2>&1
 echo dirty > "$engine/README.md"
 refuse "engine update: refused with local changes" "local changes" "$t2pr" engine "$sha2" --yes
 git -C "$engine" checkout -q -- README.md

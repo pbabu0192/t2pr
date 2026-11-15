@@ -2,6 +2,9 @@
 # t2pr: switch between the old workbench and the approved engine + client data repo.
 # Self-contained, so `t2pr install` can copy it to a bin folder outside every checkout.
 set -eu
+# t2pr prints its own short lists; git must never open a pager (less) on a terminal.
+GIT_PAGER=cat PAGER=cat
+export GIT_PAGER PAGER
 
 usage() { usage_text >&2; exit 2; }
 
@@ -211,6 +214,17 @@ custom_skills() { # client custom skills: the skill folders in the data repo
   for d in "$data"/.github/skills/*/; do [ -d "$d" ] && basename "$d"; done
 }
 
+refresh_self() { # <engine>: the installed t2pr command is a copy; keep it equal to the engine's
+  self=$0
+  case $self in */*) ;; *) self=$(command -v "$self" 2>/dev/null || true) ;; esac
+  [ -f "$self" ] && [ ! -L "$self" ] || return 0
+  case $(abs "$(dirname "$self")") in "$1"/*) return 0 ;; esac   # running from the engine itself
+  cmp -s "$1/scripts/t2pr" "$self" && return 0
+  # A new file (mv), so this running script keeps reading its old copy.
+  cp "$1/scripts/t2pr" "$self.tmp.$$" && chmod +x "$self.tmp.$$" && mv "$self.tmp.$$" "$self" &&
+    echo "  ✅ t2pr command refreshed: $(short_path "$self")"
+}
+
 version_of() { # <engine dir> <commit>: vX.Y.Z (sha) if a release tag points at it, else the short sha
   vs=$(git -C "$1" rev-parse --short "$2")
   vt=$(git -C "$1" tag -l 'v[0-9]*' --points-at "$2" --sort=-v:refname | head -n 1)
@@ -225,6 +239,7 @@ cmd_update() {
   [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' 2>/dev/null ||
     die "could not fetch new releases from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
   step_end
+  fetched=1
   latest=$(git -C "$dir" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
   [ -n "$latest" ] || die "no release yet (no vX.Y.Z tag)"
   if [ "$(git -C "$dir" rev-parse "refs/tags/$latest^{commit}")" = "$(git -C "$dir" rev-parse HEAD)" ]; then
@@ -290,10 +305,12 @@ cmd_engine() {
 $busy"
     [ -z "$(git -C "$dir" status --porcelain)" ] || die "the engine has local changes; it must stay at an approved commit:
 $(git -C "$dir" status --short)"
-    step "checking for new releases"
-    [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' 2>/dev/null ||
-      die "could not fetch new releases from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
-    step_end
+    if [ "${fetched:-0}" -eq 0 ] && [ -n "$from" ]; then   # t2pr update fetched already
+      step "checking for new releases"
+      git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' 2>/dev/null ||
+        die "could not fetch new releases from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
+      step_end
+    fi
   fi
   dir=$(abs "$dir")
   if [ -z "$sha" ]; then
@@ -317,7 +334,8 @@ $(git -C "$dir" status --short)"
   elif [ "$fresh" -eq 0 ] && [ -n "${cur:-}" ]; then
     echo "  🔄 update: $(version_of "$dir" "$cur") → $new_ver"
     echo "  📜 changes:"
-    git -C "$dir" log --no-merges --format='    • %s' "$cur..$full"
+    git -C "$dir" log --no-merges --format='    • %s' "$cur..$full" |
+      awk 'NR <= 15 { print } END { if (NR > 15) printf "    … and %d more: see the release notes on GitHub\n", NR - 15 }'
   else
     echo "  🆕 new install: $new_ver → $(short_path "$dir")"
     echo "  📜 latest changes:"
@@ -330,6 +348,7 @@ $(git -C "$dir" status --short)"
       case $ok in y|Y|yes) ;; *) die "not approved; nothing changed" ;; esac
     fi
     git -C "$dir" -c advice.detachedHead=false checkout -q --detach "$full"
+    refresh_self "$dir"
   fi
   [ "$fresh" -eq 0 ] || trap - EXIT
   lock_drop engine
