@@ -60,6 +60,16 @@ printf 'repos_root: %s\nrepositories:\n  svc:\n    path: svc-clone\n' "$old" > "
 echo 'learned: kafka retries' > "$old/tasks/PROJ-1/learning.md"
 old_before=$(cd "$old" && find . -type f | LC_ALL=C sort | xargs cksum)
 
+# t2pr with no arguments: where you are and the next command
+out=$("$t2pr" 2>&1) || true
+has "$out" 'engine  (not installed)' && has "$out" 't2pr mode old <current workbench path>' &&
+  ok "status: fresh setup → next is mode old" || bad "status: fresh ($out)"
+out=$("$t2pr" help 2>&1) || true
+has "$out" 'Setup (once, in this order)' && has "$out" 't2pr engine ' && ok "help: grouped and short" || bad "help ($out)"
+out=$(T2PR_CONFIG_DIR=$tmp/cfg-src T2PR_RC_FILES=$tmp/none "$t2pr" install --yes "$tmp/bin-src" 2>&1) || true
+grep -q '^source=.' "$tmp/cfg-src/mode" && has "$out" 'engine source:' && ok "install: records the engine source from the clone" ||
+  bad "install: engine source ($out)"
+
 # engine
 expect "engine: first install needs --from" sh -c "! '$t2pr' engine $sha1 --yes"
 expect "engine: install at an approved sha" "$t2pr" engine "$sha1" --from "$src" --yes
@@ -74,11 +84,14 @@ out=$("$t2pr" engine "$sha1" 2>&1 </dev/null) && has "$out" 'already at' && ok "
 refuse "copy-data: target must not exist" "already exists" "$t2pr" copy-data "$old" "$tmp"
 mkdir -p "$T2PR_STATE_DIR/copy.lock.d" && echo "$$" > "$T2PR_STATE_DIR/copy.lock.d/pid" && echo "$old" > "$T2PR_STATE_DIR/copy.lock.d/note"
 "$t2pr" mode old "$old" >/dev/null
+out=$("$t2pr" 2>&1) || true
+has "$out" 't2pr copy-data ' && ok "status: engine installed → next is copy-data" || bad "status: copy-data next ($out)"
 refuse "kickoff: old mode waits while a copy runs" "old-mode sessions wait" "$t2pr" kickoff
 refuse "copy-data: one copy at a time" "another copy-data" "$t2pr" copy-data "$old" "$tmp/data"
 rm -rf "$T2PR_STATE_DIR/copy.lock.d"
 refuse "copy-data: data repo inside the old workbench refused" "outside the old workbench" "$t2pr" copy-data "$old" "$old/client-data"
-[ ! -e "$old/client-data" ] && ok "copy-data: nested target writes nothing" || bad "copy-data: nested target writes nothing"
+refuse "copy-data: nested target with a new parent refused" "outside the old workbench" "$t2pr" copy-data "$old" "$old/new-parent/client-data"
+[ ! -e "$old/client-data" ] && [ ! -e "$old/new-parent" ] && ok "copy-data: nested target writes nothing" || bad "copy-data: nested target writes nothing"
 refuse "copy-data: a subfolder of a checkout is refused" "top folder" "$t2pr" copy-data "$old/knowledge" "$tmp/data-sub"
 
 data=$tmp/data
@@ -128,6 +141,9 @@ cp "$tmp/mode.saved" "$T2PR_CONFIG_DIR/mode"
 printf '\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=new' "$T2PR_CONFIG_DIR/mode" && ok "mode menu: Enter keeps" || bad "mode menu: Enter keeps"
 printf '1\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=old' "$T2PR_CONFIG_DIR/mode" && ok "mode menu: 1 = old" || bad "mode menu: 1 = old"
 printf '2\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=new' "$T2PR_CONFIG_DIR/mode" && ok "mode menu: 2 = new" || bad "mode menu: 2 = new"
+
+out=$("$t2pr" 2>&1) || true
+has "$out" 'Ready' && ok "status: all set → ready" || bad "status: ready ($out)"
 
 # kickoff in new mode: engine code, data records
 mkdir -p "$data/svc-clone"
@@ -212,6 +228,9 @@ out=$("$t2pr" version 2>&1)
 has "$out" 'v2.0.0 (' && ok "version: shows the release tag" || bad "version: shows the release tag ($out)"
 [ "$(printf '%s\n' "$out" | grep -c "$(basename "$data")")" -eq 1 ] && ok "version: each folder shown once" || bad "version: folder repeated ($out)"
 expect "engine: a release tag is accepted" "$t2pr" engine v1.1.0 --yes
+"$t2pr" engine --yes >/dev/null 2>&1 && [ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v2.0.0)" ] &&
+  ok "engine: no version → the newest release" || bad "engine: no version → newest"
+"$t2pr" engine v1.1.0 --yes >/dev/null 2>&1
 grep -q '^engine_version=v1.1.0 (' "$T2PR_CONFIG_DIR/mode" &&
   ok "engine: records the version" || bad "engine: records the version"
 
