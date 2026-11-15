@@ -126,7 +126,7 @@ separate **data repo** (new mode):
 t2pr mode old <current workbench>                   # old mode: your workbench, unchanged
 t2pr copy-data <current workbench> <new data repo>  # one time, see below
 t2pr mode new                                       # engine + data repo (or: t2pr mode, a menu)
-t2pr doctor                                         # checks this machine; turns on the safety guard
+t2pr doctor                                         # 6 guided steps: repos, tickets, login, branch names, guard
 ```
 
 **No workbench yet.** `t2pr init` (an empty data repo) is planned in #13. Until then, use a
