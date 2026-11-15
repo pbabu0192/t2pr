@@ -4,10 +4,16 @@
 usage: pr-visual.py <steps.json> [a|b|none]
 
 steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title": "...",
-  "gist": "...", "example": "...", "diagram": "...",
+  "gist": "...", "why": "why the PR exists, from the ticket", "example": "...", "diagram": "...",
   "steps": [{"title": "...", "file": "path", "line": 10, "end": 20, "note": "...",
+             "before": "...", "after": "...",
+             "why": [{"text": "...", "tag": "stated|inferred", "source": "PR body|ticket|commit|thread"}],
+             "why_not": [{"text": "alternative and why not used", "tag": "...", "source": "..."}],
+             "tests": "what proves this step",
              "hunks": ["text in the hunks to show"], "show": [start, end]}],
+  "threads": [{"summary": "...", "state": "resolved|open"}],
   "not_tested": "...", "extra": "decisions, tests, watch for; one point per line"}
+All fields except repo, number, head, title, gist and steps[].title/file/line/note are optional.
 A step shows its file's diff hunks (all, or those containing a "hunks" string), or with "show"
 the unchanged lines start..end at the PR head. Fails if the PR head moved since "head".
 Output lands next to steps.json; "none" writes the page without opening it.
@@ -90,6 +96,34 @@ def lines_html(text):
     return "<br>".join(inline(line) for line in text.splitlines())
 
 
+def reasons(items, where):
+    out = []
+    for r in items:
+        tag = r.get("tag", "")
+        tag in ("stated", "inferred") or fail(f"{where}: tag must be stated or inferred, not {tag!r}")
+        src = f" <span class=src>{html.escape(r['source'])}</span>" if r.get("source") else ""
+        out.append(f"<li>{inline(r['text'])} <span class=\"tag {tag}\">{tag}</span>{src}")
+    return "<ul>" + "".join(out) + "</ul>" if out else ""
+
+
+def step_parts(s, i):
+    parts = []
+    if s.get("before") or s.get("after"):
+        parts.append(f"<p class=ba><span class=before>{inline(s.get('before', ''))}</span> → "
+                     f"<span class=after>{inline(s.get('after', ''))}</span></p>")
+    if s.get("why"):
+        parts.append(f"<p><b>Why.</b></p>{reasons(s['why'], f'step {i + 1} why')}")
+    if s.get("why_not"):
+        parts.append(f"<p><b>Why not.</b></p>{reasons(s['why_not'], f'step {i + 1} why_not')}")
+    if s.get("tests"):
+        parts.append(f"<p><b>Tests.</b> {inline(s['tests'])}</p>")
+    return "".join(parts)
+
+
+threads = spec.get("threads", [])
+why_pr = spec.get("why", "").strip()
+
+
 def build_page():
     blocks, toc = [], []
     for i, s in enumerate(steps):
@@ -101,21 +135,25 @@ def build_page():
         url = f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
         blocks.append(f"<details id=s{i}{' open' if i == 0 else ''}><summary><b>{i + 1}. {html.escape(s['title'])}</b>"
                       f"<a class=loc href=\"{html.escape(url)}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
-                      f"<p>{inline(s['note'])}</p>{visual}</details>")
+                      f"<p>{inline(s['note'])}</p>{step_parts(s, i)}{visual}</details>")
         toc.append(f"<li><a href=#s{i} onclick=\"document.getElementById('s{i}').open=true\">{html.escape(s['title'])}</a>")
     return f"""<!doctype html><meta charset=utf-8><title>PR #{number} {html.escape(title)}</title>
 <link rel=stylesheet href="{D2H}/css/diff2html.min.css" integrity="{CSS_SRI}" crossorigin=anonymous>
 <style>body{{font:14px -apple-system,sans-serif;max-width:1200px;margin:2em auto;padding:0 1em}}
 details{{border:1px solid #ddd;border-radius:6px;margin:.6em 0;padding:.4em .8em}}
 summary{{cursor:pointer}} .loc{{color:#888;font:12px monospace;margin-left:1em}}
-.rev{{color:#888;font:12px monospace}} pre{{background:#f6f8fa;padding:.8em;overflow:auto;font-size:12px}}</style>
+.rev{{color:#888;font:12px monospace}} pre{{background:#f6f8fa;padding:.8em;overflow:auto;font-size:12px}}
+.tag{{font-size:11px;padding:0 .4em;border-radius:3px}} .stated{{background:#dafbe1}} .inferred{{background:#fff8c5}}
+.src,.state{{color:#888;font-size:12px}} .before{{color:#a40e26}} .after{{color:#116329}}</style>
 <h2>{html.escape(repo)}#{number} {html.escape(title)}</h2>
 <p class=rev>head {head[:7]}</p>
 <p><b>Gist.</b> {inline(spec['gist'])}</p>
+{f'<p><b>Why.</b> {inline(why_pr)}</p>' if why_pr else ''}
 {f'<p><b>Example.</b><br>{lines_html(example)}</p>' if example else ''}
 {f'<pre>{html.escape(diagram)}</pre>' if diagram else ''}
 <ol>{''.join(toc)}</ol>
 {''.join(blocks)}
+{'<p><b>Review threads.</b></p><ul>' + ''.join(f'<li>{inline(t["summary"])} <span class=state>{html.escape(t.get("state", ""))}</span>' for t in threads) + '</ul>' if threads else ''}
 {f'<p><b>Not tested.</b> {inline(not_tested)}</p>' if not_tested else ''}
 {'<ul>' + ''.join(f'<li>{inline(e)}' for e in extra) + '</ul>' if extra else ''}
 <script src="{D2H}/js/diff2html-ui-slim.min.js" integrity="{JS_SRI}" crossorigin=anonymous></script>
@@ -140,6 +178,10 @@ def build_tour():
     tour = [dict(title="Overview", description=overview, **virtual)]
     for i, s in enumerate(steps):
         desc = s["note"]
+        for label, key in (("Why", "why"), ("Why not", "why_not")):
+            if s.get(key):
+                desc += f"\n\n**{label}.**\n" + "\n".join(
+                    f"- {r['text']} _({r.get('tag', '')}{', ' + r['source'] if r.get('source') else ''})_" for r in s[key])
         if "show" not in s:
             desc += f"\n\n```diff\n{step_diff(s)[1]}```"
         lines = content(s["file"]).count("\n") + 1

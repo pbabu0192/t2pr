@@ -153,7 +153,8 @@ to `~/.copilot/copilot-instructions.md` and edit it, for global rules that apply
 | `kickoff -s "<idea>"` | Shape an idea into a ticket in `proposals/<slug>/` |
 | `kickoff -x "<idea>"` | Explore an idea, research doc and verdict, no ticket |
 | `kickoff PROJ-10` (an epic) | Build the epic's shared context pack instead of implementing |
-| `prsum <PR link or number> [level] ["focus"]` | Explain a PR read-only, see below |
+| `prsum <PR link or number> [level] ["focus"]` | Explain a PR read-only, then a review page you ask questions on; see below |
+| `prsum --resume <PR>` | Restart the answer-only builder on an existing review page |
 | `./scripts/learnings.sh [keyword]` | Grep past tickets' `learning.md` for a lesson you may have already hit |
 
 `kickoff` opens Copilot CLI in the owning repo, adds this workbench with `--add-dir` so every
@@ -171,10 +172,13 @@ tickets are read for vocabulary, not structure.
 Simplified Technical English. Level 1 (default) is a walkthrough: gist, logic in run order, what
 each test proves, what to watch. Level 2 also writes a learning note to `tasks/<TICKET>/learning.md`
 or `prs/<repo>-<n>/`. A bare number uses the current clone's `origin`; outside a clone you pick from
-registered repos. You then choose A, a browser page (`prs/<repo>-<n>/explain.html`, diffs behind a
-click, diff2html pinned from jsDelivr, plain diff offline), or B, a VS Code CodeTour (needs
-`vsls-contrib.codetour`). `scripts/pr-visual.py` builds both and stops if the PR changed since it
-was read. Read-only: no code leaves the machine.
+registered repos. Right after the chat summary, a background builder (`scripts/pr-page.sh`) builds
+a review page (`prs/<repo>-<n>/explain.html`): each step in run order with before → after, the
+diff, why (tagged stated or inferred) and why not, the tests, and the review threads. It opens the
+page with lavish and notifies you; you ask questions on the page and the builder answers there,
+so the chat stays free. It stops when you close the page or after 60 minutes with no question;
+`prsum --resume <PR>` starts it again on the same page and warns if the PR changed. A VS Code
+CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code leaves the machine.
 
 ## Layout
 

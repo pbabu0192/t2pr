@@ -15,7 +15,7 @@ skill's resolved real path (`cd <skill dir> && pwd -P`).
 ## Rules
 
 - Read-only. Never edit, comment on, approve or check out the PR, and never fetch or switch
-  branches in a local clone. The only writes are the level 2 note and the Visual files.
+  branches in a local clone. The only writes are the level 2 note and the page files in `prs/<repo>-<n>/`.
 - The goal is that the reader understands the PR fast. A diagram and short lines beat paragraphs.
 - Write in ASD-STE100 Simplified Technical English: context first, one idea per sentence, at most
   20 words, active voice, one word for one meaning. Use the terms from
@@ -36,6 +36,7 @@ gh pr view <n> -R <owner/repo> --json number,title,body,author,state,baseRefName
 gh pr diff <n> -R <owner/repo>
 gh pr view <n> -R <owner/repo> --comments
 gh api repos/<owner>/<repo>/pulls/<n>/comments --paginate --jq '.[] | {path, line, user: .user.login, body}'
+gh api repos/<owner>/<repo>/pulls/<n>/reviews --paginate --jq '.[] | {user: .user.login, state, body}'
 ```
 
 Ticket ref: the first Jira key (`[A-Z][A-Z0-9]+-[0-9]+`) in the title, branch or body, or a linked
@@ -66,7 +67,11 @@ vocabulary. `git -C <clone> show <sha>:<path>` works only if `git cat-file -e <s
 - **How it works:** the new or changed flow as numbered steps in run order, one line each with
   `path:line`. Across many files, put changed contracts, schemas and config before the code that
   uses them. Show a short snippet only when it carries the point.
-- **Key decisions:** choices the code or review threads show, and why, where stated.
+- **Why and why not:** for each choice the code shows, the reason, tagged `stated` (name the PR
+  body, ticket, commit message or review thread) or `inferred`; then the alternatives the author
+  did not take (seen in commits, threads or the code) and why. Read the commit messages in order:
+  an approach that changed between commits is often the best "why not". Never present an
+  inference as the author's reason.
 - **Tests:** each test or group, and the behaviour it proves. Then what is not tested.
 - **Watch for:** what could now behave differently; config, flags, migrations, contracts with
   other repos.
@@ -85,27 +90,30 @@ Write the note with the headings of `<workbench>/templates/learning.md`, kept to
 If `<workbench>/tasks/<KEY>/` exists (the task folder for that ref), append it to that `learning.md` under
 `## PR <repo>#<n>: <title>`. Otherwise write `<workbench>/prs/<repo>-<n>/learning.md`. Say where.
 
-## Visual
+## Page
 
-After the in-session output, ask one question with the ask_user tool: A, a browser page with
-each step's diff (default); B, a CodeTour in VS Code that opens each file at the step; or stay in
-the session.
+Right after the in-session output, without asking, start the review page. The user reads the
+chat summary first, then asks questions on the page; a background builder answers there.
 
-For A or B, write `<workbench>/prs/<repo>-<n>/steps.json` (`<repo>` without the owner). Use the
-`headRefOid` you read and the same gist, example, diagram and steps as the session; put key
-decisions, tests and watch-for points in `extra`, one per line. The format is in the docstring of
-`<workbench>/scripts/pr-visual.py`. Each step picks hunks with `hunks` (strings found in them),
-or unchanged code with `show: [start, end]`. Add a test step only when its diff makes the point.
-Then run:
+1. Write `<workbench>/prs/<repo>-<n>/steps.json` (`<repo>` without the owner). Use the
+   `headRefOid` you read and the same gist, example, diagram and steps as the session. Per step
+   add `before`, `after`, `why`, `why_not` (each reason with `tag` `stated` or `inferred` and a
+   `source`) and `tests`; at the top add `why` (from the ticket) and `threads` (each review
+   thread: one-line summary and `resolved` or `open`). Put watch-for points in `extra`, and what
+   is not tested in `not_tested`. The format is in the docstring of
+   `<workbench>/scripts/pr-visual.py`. Each step picks hunks with `hunks` (strings found in
+   them), or unchanged code with `show: [start, end]`.
+2. Write `context.md` beside it: `Head: <headRefOid>`, `## Summary` (the in-session gist and
+   steps, short), `## Sources read` (PR body, ticket, threads, reviews, commits; one per line),
+   `## Questions` (empty).
+3. Run `<workbench>/scripts/pr-page.sh start <workbench>/prs/<repo>-<n>`. It builds
+   `explain.html`, fails if the PR head moved (then gather again), and starts the background
+   builder ([BUILDER.md](BUILDER.md)), which opens the page with lavish and sends a notification.
+4. Tell the user in one line: the page is coming, ask on the page; `prsum --resume <PR>` later
+   if the builder has stopped.
 
-```bash
-<workbench>/scripts/pr-visual.py <workbench>/prs/<repo>-<n>/steps.json a   # or b
-```
-
-It writes `explain.html` (a) or `.tours/pr.tour` (b) and opens it. If it fails, fix
-`steps.json` and rerun; if the PR head moved, gather again first.
+CodeTour only on request: run `<workbench>/scripts/pr-visual.py <steps.json> b`.
 
 ## Close
 
-End with one line offering what is left: B after A, and level 2 after level 1. Reuse what you
-already read.
+End with one line offering level 2 after level 1. Reuse what you already read.

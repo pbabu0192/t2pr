@@ -3,21 +3,25 @@ set -eu
 
 usage() {
   echo 'usage: pr-explain.sh [-m MODEL] [-e EFFORT] <PR> [1|2] [instructions...]' >&2
+  echo '       pr-explain.sh --resume <PR>' >&2
   echo >&2
   echo '  PR            URL, owner/repo#123, or a number (cwd origin, else pick a registered repo)' >&2
   echo '  1|2           walkthrough (default), or full learn with a saved note' >&2
   echo "  -m, --model   default $model" >&2
   echo "  -e, --effort  default $effort" >&2
+  echo '  --resume      start an answer-only builder on the existing review page' >&2
   exit 2
 }
 
 model=claude-opus-5.5
 effort=medium
+resume=0
 
 while [ "$#" -gt 0 ]; do
   case $1 in
     -m|--model) [ "$#" -ge 2 ] || usage; model=$2; shift 2 ;;
     -e|--effort) [ "$#" -ge 2 ] || usage; effort=$2; shift 2 ;;
+    --resume) resume=1; shift ;;
     -h|--help) usage ;;
     --) shift; break ;;
     -?*) echo "unknown option: $1" >&2; usage ;;
@@ -103,6 +107,10 @@ case $number in
 esac
 
 [ -n "$repo" ] || repo=$(pick_repo) || exit 2
+
+if [ "$resume" -eq 1 ]; then
+  PRSUM_MODEL=$model PRSUM_EFFORT=$effort exec "$script_dir/pr-page.sh" resume "$root/prs/${repo#*/}-$number"
+fi
 
 level=''
 case ${1:-} in
