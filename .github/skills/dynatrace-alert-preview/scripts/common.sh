@@ -1,6 +1,8 @@
 # Sourced by the other scripts. Env vars win; otherwise the alert_preview: block in
 # repositories.local.yaml; otherwise the defaults below.
-workbench=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../scripts" && pwd)
+. "$script_dir/roots.sh"   # sets data_root (the workbench)
+workbench=$data_root
 registry=$workbench/repositories.local.yaml
 
 setting() {

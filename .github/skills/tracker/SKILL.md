@@ -30,10 +30,11 @@ never the folder name.
 
 ## Access
 
-Use the absolute workbench checkout path from the kickoff prompt, not the current directory:
+Use the absolute `t2pr engine:` path from the kickoff prompt, else its workbench checkout path, not
+the current directory:
 
 ```bash
-cd '<workbench checkout path>' && ./.github/skills/tracker/scripts/check-access.sh   # or: ... jira|github
+cd '<engine or workbench checkout path>' && ./.github/skills/tracker/scripts/check-access.sh   # or: ... jira|github
 ```
 
 First-time setup: Jira runs `./.github/skills/tracker/scripts/setup-auth.sh` (see JIRA.md);

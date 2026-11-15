@@ -9,7 +9,8 @@ For tracker-led work (Jira or GitHub Issues), load the `ticket-workflow` skill b
 `tasks/<TICKET>/<REPO>/status.yaml` as the resume point. If the task directory does not exist, run
 `scripts/init-task.sh`. When there is an idea but no ticket key, start at the skill's shaping steps
 and work in `proposals/<slug>/proposal.md`. Read `repositories.local.yaml` when resolving repository
-ownership, paths and related repositories.
+ownership, paths and related repositories. If the prompt gives a `t2pr engine:` path, `scripts/`,
+`templates/` and `.github/` are there; all other paths are in the workbench checkout.
 
 For workbench improvements, capture each new idea, bug or relevant announcement as an issue in
 this workbench's own repository, using `.github/ISSUE_TEMPLATE/`; keep unresolved points open for a

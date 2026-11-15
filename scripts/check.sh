@@ -54,6 +54,9 @@ scripts/session-marker.sh
 scripts/test-guard.sh
 scripts/test-pr-page.sh
 .github/skills/pr-explain/BUILDER.md
+scripts/roots.sh
+scripts/t2pr
+scripts/test-modes.sh
 "
 
 for path in $required; do
@@ -96,11 +99,12 @@ fi
 [ -z "$(grep -E 'COPILOT_(AGENT|SKILL)_DIR|\.copilot/(agents|skills)|WORKBENCH_PATH' "$root/scripts/install.sh" || true)" ] || {
   echo "install.sh must not install or rewrite agents and skills" >&2; exit 1;
 }
-for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh scripts/guard.py scripts/deny-args.sh scripts/session-marker.sh scripts/test-guard.sh; do
+for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh scripts/guard.py scripts/deny-args.sh scripts/session-marker.sh scripts/test-guard.sh scripts/t2pr scripts/test-modes.sh; do
   [ -x "$root/$f" ] || { echo "$f is not executable" >&2; exit 1; }
 done
 "$root/scripts/test-pr-page.sh" >/dev/null || { echo "pr page tests failed" >&2; exit 1; }
 "$root/scripts/test-guard.sh" >/dev/null || { echo "guard tests failed" >&2; exit 1; }
+"$root/scripts/test-modes.sh" >/dev/null || { echo "mode tests failed" >&2; exit 1; }
 
 tmp_root=${TMPDIR:-/tmp}
 tmp_root=${tmp_root%/}
@@ -108,6 +112,8 @@ tmp=$tmp_root/t2pr-check-$$
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp"
 T2PR_STATE_DIR=$tmp/state; export T2PR_STATE_DIR   # session markers from launcher tests stay in tmp
+T2PR_CONFIG_DIR=$tmp/config; export T2PR_CONFIG_DIR   # never read the real mode file
+unset T2PR_DATA_ROOT T2PR_ENGINE_ROOT 2>/dev/null || true   # standalone: data root = this checkout
 cp -R "$root/templates" "$root/scripts" "$tmp/"
 "$tmp/scripts/init-task.sh" PROJ-999 unknown "Handle 'orders' & returns" >/dev/null
 grep -q 'ticket: "PROJ-999"' "$tmp/tasks/PROJ-999/unknown/status.yaml"

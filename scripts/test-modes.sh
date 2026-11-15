@@ -1,0 +1,159 @@
+#!/bin/sh
+# Tests scripts/t2pr (mode, engine, copy-data, kickoff) and scripts/roots.sh in a temp folder.
+set -eu
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(dirname "$script_dir")
+tmp_root=${TMPDIR:-/tmp}
+tmp=$(CDPATH= cd -- "${tmp_root%/}" && pwd -P)/t2pr-modes-$$
+trap 'kill "$sleeper" 2>/dev/null || true; rm -rf "$tmp"' EXIT HUP INT TERM
+mkdir -p "$tmp"
+sleeper=''
+
+T2PR_CONFIG_DIR=$tmp/config T2PR_STATE_DIR=$tmp/state T2PR_ENGINE_DIR=$tmp/engine
+GIT_CONFIG_GLOBAL=$tmp/gitconfig GIT_CONFIG_NOSYSTEM=1
+export T2PR_CONFIG_DIR T2PR_STATE_DIR T2PR_ENGINE_DIR GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+unset T2PR_DATA_ROOT T2PR_ENGINE_ROOT T2PR_SESSION 2>/dev/null || true
+printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
+
+fails=0
+ok() { printf 'ok    %s\n' "$1"; }
+bad() { printf 'FAIL  %s\n' "$1" >&2; fails=$((fails + 1)); }
+expect() { # <name> <command...>: command must succeed
+  name=$1; shift
+  if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi
+}
+refuse() { # <name> <text> <command...>: command must fail and print <text>
+  name=$1 text=$2; shift 2
+  if out=$("$@" 2>&1); then bad "$name (did not fail)"; return; fi
+  case $out in *"$text"*) ok "$name" ;; *) bad "$name (output: $out)" ;; esac
+}
+has() { printf '%s' "$1" | grep -Fq -- "$2"; }
+t2pr=$root/scripts/t2pr
+
+# Engine source: the current t2pr working tree, committed in a temp repo.
+src=$tmp/src
+mkdir -p "$src"
+(cd "$root" && git ls-files -co --exclude-standard) | while IFS= read -r f; do
+  [ -e "$root/$f" ] || continue
+  mkdir -p "$src/$(dirname "$f")"; cp -p "$root/$f" "$src/$f"
+done
+git -C "$src" init -q && git -C "$src" add -A && git -C "$src" commit -qm engine
+sha1=$(git -C "$src" rev-parse HEAD)
+
+# Old workbench: an older t2pr plus client content.
+old=$tmp/old
+cp -PRp "$src" "$old"
+mkdir -p "$old/.github/skills/acme-deploy" "$old/knowledge" "$old/tasks/PROJ-1/svc" "$old/svc-clone"
+echo 'name: acme-deploy' > "$old/.github/skills/acme-deploy/SKILL.md"
+echo 'echo acme' > "$old/scripts/acme-tool.sh"
+echo 'old t2pr text' >> "$old/scripts/start-ticket.sh.notes"
+echo '# Messaging | client fact' > "$old/knowledge/client-messaging.md"
+printf '\nRun ./gradlew check before handoff.\nCreate the PR after verification.\n' >> "$old/AGENTS.md"
+git -C "$old" add -A && git -C "$old" commit -qm 'client content'
+git -C "$old" remote add origin https://example.invalid/old.git
+echo 'untracked note' > "$old/notes.txt"
+printf 'repos_root: %s\nrepositories:\n  svc:\n    path: svc-clone\n' "$old" > "$old/repositories.local.yaml"
+echo 'learned: kafka retries' > "$old/tasks/PROJ-1/learning.md"
+old_before=$(cd "$old" && find . -type f | LC_ALL=C sort | xargs cksum)
+
+# engine
+expect "engine: first install needs --from" sh -c "! '$t2pr' engine $sha1 --yes"
+expect "engine: install at an approved sha" "$t2pr" engine "$sha1" --from "$src" --yes
+engine=$(CDPATH= cd -- "$T2PR_ENGINE_DIR" && pwd)
+[ "$(git -C "$engine" rev-parse HEAD)" = "$sha1" ] && ok "engine: checked out at the sha" || bad "engine: checked out at the sha"
+refuse "engine: unknown sha refused" "unknown commit" "$t2pr" engine deadbeef --yes
+refuse "engine: a branch name is refused" "exact commit sha" "$t2pr" engine main --yes
+refuse "engine: no approval, no change" "not approved" sh -c "printf 'n\n' | '$t2pr' engine $sha1"
+
+# copy-data
+refuse "copy-data: target must not exist" "already exists" "$t2pr" copy-data "$old" "$tmp"
+mkdir -p "$T2PR_STATE_DIR" && echo "$$ $old" > "$T2PR_STATE_DIR/copy.lock"
+"$t2pr" mode old "$old" >/dev/null
+refuse "kickoff: old mode waits while a copy runs" "old-mode sessions wait" "$t2pr" kickoff
+refuse "copy-data: one copy at a time" "another copy-data" "$t2pr" copy-data "$old" "$tmp/data"
+rm -f "$T2PR_STATE_DIR/copy.lock"
+
+data=$tmp/data
+out=$("$t2pr" copy-data --keep 1 "$old" "$data" 2>&1) && ok "copy-data: runs" || { bad "copy-data: runs"; printf '%s\n' "$out" >&2; }
+[ "$old_before" = "$(cd "$old" && find . -type f | LC_ALL=C sort | xargs cksum)" ] && ok "copy-data: old workbench unchanged" || bad "copy-data: old workbench unchanged"
+[ ! -f "$T2PR_STATE_DIR/copy.lock" ] && ok "copy-data: lock released" || bad "copy-data: lock released"
+[ -z "$(git -C "$data" remote)" ] && ok "data: no remote" || bad "data: no remote"
+[ "$(git -C "$data" rev-list --count HEAD)" -eq 3 ] && ok "data: history copied + split commit" || bad "data: history copied + split commit"
+[ ! -e "$data/.github/skills" ] && ok "data: no skills" || bad "data: no skills"
+[ ! -e "$data/.github/agents/ticket-captain.agent.md" ] && [ ! -e "$data/scripts/start-ticket.sh" ] && [ ! -e "$data/templates/plan.md" ] &&
+  ok "data: no t2pr agent, scripts or templates" || bad "data: no t2pr agent, scripts or templates"
+[ -f "$data/scripts/acme-tool.sh" ] && ok "data: client-only script kept" || bad "data: client-only script kept"
+for f in knowledge/client-messaging.md notes.txt repositories.local.yaml tasks/PROJ-1/learning.md INDEX.md; do
+  [ -f "$data/$f" ] || bad "data: kept $f"
+done
+ok "data: knowledge, untracked, ignored and records kept"
+git -C "$data" check-ignore -q tasks/PROJ-1/learning.md && ok "data: tasks/ still not committed" || bad "data: tasks/ still not committed"
+grep -qx 'Run ./gradlew check before handoff.' "$data/AGENTS.md" && ! grep -q 'Create the PR after' "$data/AGENTS.md" &&
+  ! grep -q '^## Human gates' "$data/AGENTS.md" && grep -q 'follow the engine' "$data/AGENTS.md" &&
+  ok "data: AGENTS.md has only the picked client rule" || bad "data: AGENTS.md has only the picked client rule"
+[ -f "$engine/.github/skills/acme-deploy/SKILL.md" ] && grep -qx '/.github/skills/acme-deploy/' "$engine/.git/info/exclude" &&
+  ok "engine: custom skill moved in and excluded" || bad "engine: custom skill moved in and excluded"
+[ -z "$(git -C "$engine" status --porcelain)" ] && ok "engine: git sees no change" || bad "engine: git sees no change"
+grep -qx "data=$data" "$T2PR_CONFIG_DIR/mode" && ok "copy-data: records the data repo" || bad "copy-data: records the data repo"
+
+# mode
+"$t2pr" mode new >/dev/null && grep -qx 'mode=new' "$T2PR_CONFIG_DIR/mode" && ok "mode new" || bad "mode new"
+printf '\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=new' "$T2PR_CONFIG_DIR/mode" && ok "mode menu: Enter keeps" || bad "mode menu: Enter keeps"
+printf '1\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=old' "$T2PR_CONFIG_DIR/mode" && ok "mode menu: 1 = old" || bad "mode menu: 1 = old"
+printf '2\n' | "$t2pr" mode >/dev/null && grep -qx 'mode=new' "$T2PR_CONFIG_DIR/mode" && ok "mode menu: 2 = new" || bad "mode menu: 2 = new"
+
+# kickoff in new mode: engine code, data records
+mkdir -p "$data/svc-clone"
+printf 'repos_root: %s\nrepositories:\n  svc:\n    path: svc-clone\n' "$data" > "$data/repositories.local.yaml"
+out=$(COPILOT_BIN=echo "$t2pr" kickoff PROJ-2 svc 2>&1) || true
+has "$out" "--add-dir $data" && has "$out" "--add-dir $engine" && ok "kickoff new: adds data and engine" || bad "kickoff new: adds data and engine ($out)"
+has "$out" "Workbench checkout: $data. t2pr engine: $engine." && ok "kickoff new: prompt gives both paths" || bad "kickoff new: prompt gives both paths"
+grep -l "T2PR_TASK_DIR=$data/tasks/PROJ-2/svc" "$T2PR_STATE_DIR"/sessions/* >/dev/null 2>&1 &&
+  grep -l "T2PR_DATA_ROOT=$data" "$T2PR_STATE_DIR"/sessions/* >/dev/null 2>&1 &&
+  ok "kickoff new: marker has task dir and data root" || bad "kickoff new: marker has task dir and data root"
+out=$(COPILOT_BIN=echo "$t2pr" kickoff -x "idea" 2>&1) || true
+has "$out" "-C $data" && ok "kickoff new: ideas start in the data repo" || bad "kickoff new: ideas start in the data repo"
+
+# kickoff in old mode: old workbench, unchanged behaviour
+"$t2pr" mode old >/dev/null
+out=$(T2PR_DATA_ROOT=$data COPILOT_BIN=echo "$t2pr" kickoff PROJ-3 svc 2>&1) || true
+has "$out" "Workbench checkout: $old. Handle" && ! has "$out" "t2pr engine:" && ok "kickoff old: old workbench, old prompt, ignores outer roots" || bad "kickoff old ($out)"
+
+# scripts in the engine find the data root
+T2PR_DATA_ROOT=$data "$engine/scripts/init-task.sh" PROJ-4 svc 'title' >/dev/null 2>&1 &&
+  [ -f "$data/tasks/PROJ-4/svc/status.yaml" ] && [ ! -e "$engine/tasks/PROJ-4" ] &&
+  ok "init-task: writes to the data root with engine templates" || bad "init-task: writes to the data root with engine templates"
+out=$(T2PR_DATA_ROOT=$data "$engine/scripts/learnings.sh" kafka 2>&1)
+has "$out" 'kafka retries' && ok "learnings: searches the data root" || bad "learnings: searches the data root ($out)"
+out=$("$engine/scripts/learnings.sh" kafka 2>&1)
+! has "$out" 'kafka retries' && ok "learnings: old mode, no env → engine folder" || bad "learnings: old mode, no env → engine folder"
+out=$(sh -c 'printf "T2PR_SESSION=1\nT2PR_ENGINE_ROOT=%s\nT2PR_DATA_ROOT=%s\n" "$1" "$2" > "$3/sessions/$$"; "$1/scripts/learnings.sh" kafka' _ "$engine" "$data" "$T2PR_STATE_DIR" 2>&1)
+has "$out" 'kafka retries' && ok "roots: session marker on a parent pid" || bad "roots: session marker on a parent pid ($out)"
+"$t2pr" mode new >/dev/null
+out=$("$engine/scripts/learnings.sh" kafka 2>&1)
+has "$out" 'kafka retries' && ok "roots: mode file, script run by hand in the engine" || bad "roots: mode file"
+out=$("$root/scripts/learnings.sh" kafka 2>&1)
+! has "$out" 'kafka retries' && ok "roots: another checkout ignores the mode file" || bad "roots: another checkout ignores the mode file"
+out=$(T2PR_DATA_ROOT=$data "$engine/scripts/status.sh" 2>&1) || true
+has "$out" 'PROJ-4' && ok "status: lists data-root tasks" || bad "status: lists data-root tasks"
+
+# engine update
+sleep 30 & sleeper=$!
+printf 'T2PR_SESSION=1\nT2PR_SCOPE=kickoff\nT2PR_TASK_DIR=x\nT2PR_ENGINE_ROOT=%s\n' "$engine" > "$T2PR_STATE_DIR/sessions/$sleeper"
+refuse "engine update: refused while a session runs" "sessions run on this engine" "$t2pr" engine "$sha1" --yes
+kill "$sleeper" 2>/dev/null; wait "$sleeper" 2>/dev/null || true
+echo change >> "$src/README.md" && git -C "$src" commit -qam 'docs: change'
+sha2=$(git -C "$src" rev-parse HEAD)
+expect "engine update: to a new approved sha" "$t2pr" engine "$sha2" --yes
+[ "$(git -C "$engine" rev-parse HEAD)" = "$sha2" ] && [ -f "$engine/.github/skills/acme-deploy/SKILL.md" ] &&
+  ok "engine update: custom skill untouched" || bad "engine update: custom skill untouched"
+mkdir -p "$src/.github/skills/acme-deploy" && echo x > "$src/.github/skills/acme-deploy/SKILL.md"
+git -C "$src" add -A && git -C "$src" commit -qm 'feat: clash'
+refuse "engine update: stops on a skill name clash" "same as your custom skill" "$t2pr" engine "$(git -C "$src" rev-parse HEAD)" --yes
+echo dirty > "$engine/README.md"
+refuse "engine update: refused with local changes" "local changes" "$t2pr" engine "$sha2" --yes
+git -C "$engine" checkout -q -- README.md
+
+[ "$fails" -eq 0 ] || { echo "$fails mode test(s) failed" >&2; exit 1; }
+echo "all mode tests passed"

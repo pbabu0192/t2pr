@@ -2,7 +2,8 @@
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-root=$(dirname "$script_dir")
+. "$script_dir/roots.sh"
+root=$data_root
 tasks_dir="$root/tasks"
 keyword=${1:-}
 

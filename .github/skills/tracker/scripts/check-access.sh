@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Usage: check-access.sh [jira|github]; defaults to tracker.kind in repositories.local.yaml.
-root=$(cd "$(dirname "$0")/../../../.." && pwd)
+script_dir=$(cd "$(dirname "$0")/../../../../scripts" && pwd)
+. "$script_dir/roots.sh"
+root=$data_root
 kind="${1:-$(awk '
   /^tracker:/ { t = 1; next }
   t && /^[^ #]/ { exit }

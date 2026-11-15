@@ -31,7 +31,8 @@ done
 [ "$#" -ge 1 ] || usage
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-root=$(dirname "$script_dir")
+. "$script_dir/roots.sh"
+root=$data_root
 registry=$root/repositories.local.yaml
 repos_root=$(awk '$1 == "repos_root:" { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]*#.*$/, ""); print; exit }' "$registry" 2>/dev/null || true)
 
@@ -122,12 +123,13 @@ system_tmp_dir=$(CDPATH= cd -- /tmp && pwd -P)
 
 prompt="⚠️ WARNING: --allow-all removes confirmation prompts and grants all tools, filesystem paths and URLs. Explicit deny rules still block listed actions; all other operations may proceed without approval.
 
-Workbench checkout: $root. Use the pr-explain skill on $repo#$number"
+$(roots_prompt) Use the pr-explain skill on $repo#$number"
 [ -n "$level" ] && prompt="$prompt at level $level"
 prompt="$prompt."
 [ "$#" -gt 0 ] && prompt="$prompt Instructions: $*"
 
 set -- -C "$root" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir"
+[ "$engine_root" = "$root" ] || set -- "$@" --add-dir "$engine_root"
 [ -n "$repos_root" ] && [ -d "$repos_root" ] && set -- "$@" --add-dir "$repos_root"
 
 deny_list=$("$script_dir/deny-args.sh" prsum)

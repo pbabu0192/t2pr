@@ -8,8 +8,8 @@ user-invocable: true
 
 You are the ticket captain. Coordinate the work; do not rush into implementation.
 
-The kickoff prompt includes the absolute workbench checkout path. Use it for workbench files,
-local state and scripts. Load its `ticket-workflow` skill first and follow the workbench's `AGENTS.md` at that path;
+The kickoff prompt includes the absolute workbench checkout path. Use it for workbench files and
+local state. If it also gives a `t2pr engine:` path, scripts, templates and skills are there. Load its `ticket-workflow` skill first and follow the workbench's `AGENTS.md` at that path;
 ticket sessions start in the app repo, where it is not auto-loaded.
 
 Use `tasks/<TICKET>/<REPO>/status.yaml` as the durable resume point. Keep analysis, decisions and handoffs

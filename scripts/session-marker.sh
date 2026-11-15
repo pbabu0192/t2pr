@@ -29,4 +29,7 @@ for f in "$dir"/*; do
   kill -0 "$old" 2>/dev/null || rm -f "$f"
 done
 
-printf 'T2PR_SESSION=1\nT2PR_SCOPE=%s\nT2PR_TASK_DIR=%s\n' "$scope" "$task_dir" > "$dir/$pid"
+# T2PR_ENGINE_ROOT and T2PR_DATA_ROOT come from the launcher (scripts/roots.sh exports them);
+# scripts run inside the session read them from here when the environment does not have them.
+printf 'T2PR_SESSION=1\nT2PR_SCOPE=%s\nT2PR_TASK_DIR=%s\nT2PR_ENGINE_ROOT=%s\nT2PR_DATA_ROOT=%s\n' \
+  "$scope" "$task_dir" "${T2PR_ENGINE_ROOT:-}" "${T2PR_DATA_ROOT:-}" > "$dir/$pid"
