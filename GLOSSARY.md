@@ -49,6 +49,10 @@ Elephant-Goldfish Model ("goldfish": a reviewer with no history).
 **Readiness check**: the last Break step. A fresh sub-agent answers GO or NO-GO per slice: can it be
 built without guessing a file, function, type or value? A NO-GO returns to Design.
 
+**Drift**: a knowledge-page line whose cited source (`path:line`) no longer says what the line
+claims. `t2pr drift` lists them; it never edits a page. Borrowed from Google's Elephant-Goldfish
+Model drift report.
+
 **Planning vs. delivery**: planning is Resume through Approve, nothing built yet. Delivery is
 Implement through Close, code changes now. `approvals.implementation` in `status.yaml` is the one
 gate between them.

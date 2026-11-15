@@ -312,6 +312,11 @@ lives, a dead end) as exact lines for a named page; it writes only what you appr
 
 - **Bar:** a lesson earns a page only if it cost real time, will apply again on a different ticket,
   and is not already in a repo. Otherwise a line in an existing page, or nowhere.
+- **Find stale lines:** `t2pr drift` (read-only) checks every `path:line` source in your knowledge
+  pages against the repos. A line with a `` `snippet` `` is compared: still within 3 lines (✓), moved
+  (~, new line shown) or changed (✗, current line shown). A line without a snippet is only checked
+  for file and line ("exists, not compared"), so put the key value in backticks. Commands and URLs
+  are never run. Name the repo on the line when the same file exists in several repos.
 - **Cache the question, not the answer:** give the `git grep` that finds today's function name,
   not the name itself; names change.
 - **Promote:** if `./scripts/learnings.sh` shows a lesson recurring across tickets, promote it into
