@@ -29,6 +29,7 @@ usage_text() {
   Update
     t2pr update                  install the newest release (or: t2pr update vX.Y.Z)
     t2pr version                 versions and folders
+    t2pr drift                   find stale lines in your knowledge pages (read-only)
 
   Options: t2pr help options
 EOF
@@ -757,6 +758,17 @@ case $cmd in
   copy-data) cmd_copy_data "$@" ;;
   install) cmd_install "$@" ;;
   update) cmd_update "$@" ;;
+  drift)
+    # Read-only report on the current mode's notes: the data repo (new) or the old workbench (old).
+    e=$(cfg engine)
+    [ -x "$e/scripts/drift.sh" ] || e=$(dirname "$(dirname "$(real_path "$0")")")
+    m=$(cfg mode); d=$(cfg data); [ "${m:-old}" = new ] || d=$(cfg old)
+    if [ -z "$d" ]; then
+      [ "${m:-old}" = old ] && [ -z "$(cfg engine)" ] || die "no data repo set; run: t2pr (it shows the next step)"
+      d=$e   # a standalone clone holds its own notes
+    fi
+    T2PR_DATA_ROOT=$d exec "$e/scripts/drift.sh" "$@"
+    ;;
   doctor)
     e=$(cfg engine)
     [ -x "$e/scripts/install.sh" ] || e=$(dirname "$(dirname "$(real_path "$0")")")
