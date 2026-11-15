@@ -141,6 +141,19 @@ grep -l "T2PR_TASK_DIR=$data/tasks/PROJ-2/svc" "$T2PR_STATE_DIR"/sessions/* >/de
 out=$(COPILOT_BIN=echo "$t2pr" kickoff -x "idea" 2>&1) || true
 has "$out" "-C $data" && ok "kickoff new: ideas start in the data repo" || bad "kickoff new: ideas start in the data repo"
 
+# t2pr install: kickoff and prsum commands, old aliases commented out
+printf 'export X=1\nalias kickoff="/old/scripts/start-ticket.sh"\n  alias prsum=/old/scripts/pr-explain.sh\nalias kk=ls\n' > "$tmp/zshrc"
+out=$(T2PR_RC_FILES=$tmp/zshrc "$t2pr" install --yes "$tmp/bin" 2>&1) || true
+[ -x "$tmp/bin/t2pr" ] && [ "$(readlink "$tmp/bin/kickoff")" = t2pr ] && [ "$(readlink "$tmp/bin/prsum")" = t2pr ] &&
+  ok "install: t2pr, kickoff and prsum in the bin folder" || bad "install: commands ($out)"
+grep -q '^# t2pr install: alias kickoff=' "$tmp/zshrc" && grep -q '^# t2pr install:   alias prsum=' "$tmp/zshrc" &&
+  grep -qx 'alias kk=ls' "$tmp/zshrc" && grep -qx 'export X=1' "$tmp/zshrc" && [ -f "$tmp/zshrc.t2pr-bak" ] &&
+  ok "install: old aliases commented out, rest kept, backup made" || bad "install: aliases ($(cat "$tmp/zshrc"))"
+out=$(COPILOT_BIN=echo "$tmp/bin/kickoff" PROJ-6 svc 2>&1) || true
+has "$out" "Workbench checkout: $data. t2pr engine: $engine." && ok "install: kickoff command runs the current mode" || bad "install: kickoff command ($out)"
+out=$(T2PR_RC_FILES=$tmp/zshrc "$t2pr" install "$tmp/bin" < /dev/null 2>&1) || true
+! has "$out" 'old aliases' && ok "install: a second run finds no aliases" || bad "install: second run ($out)"
+
 # kickoff in old mode: old workbench, unchanged behaviour
 "$t2pr" mode old >/dev/null
 out=$(T2PR_DATA_ROOT=$data COPILOT_BIN=echo "$t2pr" kickoff PROJ-3 svc 2>&1) || true

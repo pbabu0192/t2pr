@@ -149,8 +149,7 @@ unchanged, and stays the default. The **new mode** runs an approved t2pr commit 
 `~/.t2pr/engine`) with a separate data repo that holds only client content.
 
 ```bash
-scripts/t2pr install                                # copies the command to ~/.local/bin/t2pr
-alias kickoff='t2pr kickoff'; alias prsum='t2pr prsum'
+scripts/t2pr install                                # t2pr, kickoff, prsum → ~/.local/bin; offers to comment out old aliases
 t2pr mode old <current workbench>                   # old mode: same as before
 t2pr engine <vX.Y.Z> --from <t2pr repo>             # a release (or an exact sha); shows the changes, asks you to approve
 t2pr copy-data <current workbench> <new data repo>  # one time, see below
