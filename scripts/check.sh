@@ -46,6 +46,9 @@ scripts/status.sh
 scripts/learnings.sh
 scripts/pr-explain.sh
 scripts/pr-visual.py
+scripts/pr-page.sh
+scripts/test-pr-page.sh
+.github/skills/pr-explain/BUILDER.md
 "
 
 for path in $required; do
@@ -88,9 +91,10 @@ fi
 [ -z "$(grep -E 'COPILOT_(AGENT|SKILL)_DIR|\.copilot/(agents|skills)|WORKBENCH_PATH' "$root/scripts/install.sh" || true)" ] || {
   echo "install.sh must not install or rewrite agents and skills" >&2; exit 1;
 }
-for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh; do
+for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh; do
   [ -x "$root/$f" ] || { echo "$f is not executable" >&2; exit 1; }
 done
+"$root/scripts/test-pr-page.sh" >/dev/null || { echo "pr page tests failed" >&2; exit 1; }
 
 tmp_root=${TMPDIR:-/tmp}
 tmp_root=${tmp_root%/}
