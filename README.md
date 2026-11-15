@@ -132,8 +132,9 @@ t2pr doctor                                         # checks this machine; turns
 **No workbench yet.** `t2pr init` (an empty data repo) is planned in #13. Until then, use a
 standalone workbench: see [Standalone workbench](#standalone-workbench-until-t2pr-init).
 
-**Later:** `t2pr update` shows what changed since your version, breaking changes first, and asks
-before it moves to the newest release. `t2pr help` lists all commands.
+**Later:** `t2pr update` installs the newest release (`t2pr update v1.6.0` installs that version,
+also to go back). It prints the versions and a link to the release notes. `t2pr help` lists all
+commands.
 
 ### How the two modes work
 
