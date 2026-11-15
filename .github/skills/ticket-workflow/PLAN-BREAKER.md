@@ -29,10 +29,11 @@ breakers to. A–C use the breaker brief; D uses the reader brief (the plan path
 ## Briefs
 
 Pass only paths, never your reasoning, a plan summary or earlier breaker output. `plan.md` holds
-earlier rounds under `## Plan break`, so every lane and Readiness gets a copy without that section:
+earlier rounds under `## Plan break`, so every lane and Readiness gets a copy without that section.
+Make it fresh before each dispatch, in a temp folder (never the task folder), and delete it after:
 
 ```sh
-awk '/^## Plan break/{s=1;next} s&&/^## /{s=0} !s' plan.md > plan.review.md
+copy=$(mktemp -d)/plan.md; awk '/^## Plan break/{s=1;next} s&&/^## /{s=0} !s' plan.md > "$copy"
 ```
 
 `<plan.md path>` in the briefs below means that copy.
@@ -98,9 +99,10 @@ then:
 Disposition is one of: `fixed` (what changed in `plan.md`), `accepted risk` (why), `rejected`
 (counter-evidence, `path:line`), `you decide`. Keep rejected rows; Approve shows them.
 
-- Each `Unclear` item in the paraphrase is a lane D finding (major). Clarify the plan, then rerun D
-  only, once per run, not counted as a round. The item is `fixed` when that rerun no longer lists
-  it; otherwise `you decide`. The main agent compares the
+- Each `Unclear` item in the paraphrase is a lane D finding (major). Clarify the plan, then rerun D,
+  once per run, not counted as a round (also Readiness if the clarification touched a slice). The
+  item is `fixed` when that rerun no longer lists it; otherwise `you decide`.
+- A free rerun (D or Readiness) replaces its block in place and keeps the round number. The main agent compares the
   paraphrase with the plan: a paraphrase that contradicts the plan is a blocker (the plan misleads).
 - A lane (A–D) or Readiness that fails, times out or returns nothing is not zero findings. Retry it
   once; then mark it failed. Approve needs each one `ok` or a user-approved skip, recorded in the
