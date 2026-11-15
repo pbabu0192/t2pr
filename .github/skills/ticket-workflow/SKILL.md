@@ -141,15 +141,15 @@ and blocked stops a step names still apply.
      or not.
 
    Complete when the Design instructions above that apply are satisfied.
-7. **Break**: read [PLAN-BREAKER.md](PLAN-BREAKER.md) and run it: parallel fresh-context lanes try
-   to break `plan.md` (evidence and failure, simpler and existing, cons and blast radius). Triage
-   every finding into `plan.md`'s `## Plan break`. Rerun after any material plan change.
+7. **Break**: read [PLAN-BREAKER.md](PLAN-BREAKER.md) and run it: fresh lanes try to break
+   `plan.md` (evidence, simpler, blast radius), lane D reads only the plan and paraphrases it, then
+   Readiness gives GO/NO-GO per slice. Triage all into `## Plan break`; rerun after material changes.
 
-   Complete when every lane is `ok` or skipped by the user, and every finding has a disposition.
+   Complete when lanes A–D and Readiness are `ok` or user-skipped, and every finding has a disposition.
 8. **Approve**: ask only once `plan.md` has the end-to-end trace, the option chosen in Discover
-   and a current `## Plan break` round. Present the proposed scope, options, recommendation,
-   unresolved risks,
-   plan-break counts, rejected findings and `you decide` items. Stop until the user approves
+   and a current `## Plan break` round. Show the lane D paraphrase first, then scope, options,
+   recommendation, risks, plan-break counts, rejected findings, `you decide` items and each
+   NO-GO slice to accept or fix. Stop until the user approves
    implementation and any tracker mutations; record each approval, approver and date only in
    `status.yaml`. An approved ticket or subtask write takes a BA's point of view for QA and
    developers: match the structure of tickets already in the project, state behaviour and

@@ -42,6 +42,13 @@ You start it with `/wayfinder`; the map lives in `tasks/<TICKET>/map/`, never th
 `closed`. Whenever state becomes `waiting_human` or `blocked`, the workbench fires a system
 notification so a ticket can be left running unattended between stops.
 
+**Comprehension lane (lane D)**: a Break sub-agent that reads only `plan.md` (no notes, no repo,
+no ticket) and writes what it understood. Approve shows this paraphrase first. Borrowed from Google's
+Elephant-Goldfish Model ("goldfish": a reviewer with no history).
+
+**Readiness check**: the last Break step. A fresh sub-agent answers GO or NO-GO per slice: can it be
+built without guessing a file, function, type or value? A NO-GO returns to Design.
+
 **Planning vs. delivery**: planning is Resume through Approve, nothing built yet. Delivery is
 Implement through Close, code changes now. `approvals.implementation` in `status.yaml` is the one
 gate between them.
