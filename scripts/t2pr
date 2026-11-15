@@ -25,7 +25,6 @@ die() { echo "t2pr: $*" >&2; exit 1; }
 config_dir=${T2PR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/t2pr}
 config=$config_dir/mode
 state=${T2PR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/t2pr}
-skills_header='# t2pr custom skills: never committed, never changed by `t2pr engine`'
 
 cfg() { sed -n "s/^$1=//p" "$config" 2>/dev/null | head -n 1; }
 
@@ -152,8 +151,10 @@ cmd_mode() {
   esac
 }
 
-custom_skills() { # <engine>: names listed in the engine's local exclude file
-  sed -n 's#^/\.github/skills/\([^/]*\)/$#\1#p' "$1/.git/info/exclude" 2>/dev/null || true
+custom_skills() { # client custom skills: the skill folders in the data repo
+  data=$(cfg data)
+  [ -n "$data" ] && [ -d "$data/.github/skills" ] || return 0
+  for d in "$data"/.github/skills/*/; do [ -d "$d" ] && basename "$d"; done
 }
 
 cmd_engine() {
@@ -190,9 +191,9 @@ $(git -C "$dir" status --short)"
   fi
   dir=$(abs "$dir")
   full=$(git -C "$dir" rev-parse --verify -q "$sha^{commit}") || die "unknown commit: $sha"
-  for name in $(custom_skills "$dir"); do
+  for name in $(custom_skills); do
     if git -C "$dir" cat-file -e "$full:.github/skills/$name" 2>/dev/null; then
-      die "t2pr $sha has a skill named '$name', the same as your custom skill; rename the custom skill first"
+      die "t2pr $sha has a skill named '$name', the same as your custom skill in $(cfg data); rename the custom skill first"
     fi
   done
   if cur=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null); then
@@ -213,7 +214,7 @@ $(git -C "$dir" status --short)"
   cfg_set engine "$dir"
   cfg_set engine_sha "$full"
   [ -z "$from" ] || cfg_set source "$from"
-  echo "engine at $(git -C "$dir" rev-parse --short HEAD); custom skills kept: $(custom_skills "$dir" | tr '\n' ' ')"
+  echo "engine at $(git -C "$dir" rev-parse --short HEAD); custom skills (data repo, not touched): $(custom_skills | tr '\n' ' ')"
 }
 
 # File list with checksums, for comparing two trees (the top-level .git is compared by git).
@@ -280,32 +281,20 @@ $busy$busy2"
   git -C "$new" reset -q   # index from HEAD; the copied files stay as they are
   echo "git: $(git -C "$new" rev-list --count HEAD) commits on $(git -C "$new" rev-parse --abbrev-ref HEAD); not copied: stash, reflog, local git config, hooks"
 
-  # 3. Skills: engine-owned names are removed; the others are client custom skills and move
-  #    into the engine, excluded from its git.
-  removed='' moved=''
+  # 3. Skills: a skill the engine has is removed; a client custom skill stays in the data repo
+  #    unchanged, so its own relative paths still find the data repo.
+  removed='' custom=''
   if [ -d "$new/.github/skills" ]; then
     for d in "$new"/.github/skills/*/; do
       [ -d "$d" ] || continue
       name=$(basename "$d")
       if [ -n "$(git -C "$engine" ls-files ".github/skills/$name")" ]; then
-        removed="$removed .github/skills/$name"
-      elif [ -e "$engine/.github/skills/$name" ]; then
-        # Already moved by an earlier copy: fine if identical, else stop.
-        diff -r "$d" "$engine/.github/skills/$name" >/dev/null 2>&1 ||
-          die "the engine already has a different .github/skills/$name"
-        removed="$removed .github/skills/$name"
+        rm -rf "$new/.github/skills/$name"; removed="$removed .github/skills/$name"
       else
-        moved="$moved $name"
+        custom="$custom $name"
       fi
     done
-    for name in $moved; do
-      mkdir -p "$engine/.github/skills"
-      cp -PRp "$new/.github/skills/$name" "$engine/.github/skills/$name"
-      grep -qxF "$skills_header" "$engine/.git/info/exclude" 2>/dev/null ||
-        printf '%s\n' "$skills_header" >> "$engine/.git/info/exclude"
-      printf '/.github/skills/%s/\n' "$name" >> "$engine/.git/info/exclude"
-    done
-    rm -rf "$new/.github/skills"
+    rmdir "$new/.github/skills" 2>/dev/null || true
   fi
 
   # 4. Other t2pr files (same-name rule).
@@ -360,14 +349,17 @@ $busy$busy2"
     die "commit failed in $new (set git user.name and user.email), then rerun from step 6 by hand"
   [ -z "$(git -C "$new" remote)" ] || die "check failed: $new still has a remote"
   [ ! -e "$new/.git/objects/info/alternates" ] || die "check failed: $new shares objects"
-  [ ! -e "$new/.github/skills" ] || die "check failed: $new still has skills"
+  for d in "$new"/.github/skills/*/; do
+    [ -d "$d" ] || continue
+    [ -z "$(git -C "$engine" ls-files ".github/skills/$(basename "$d")")" ] || die "check failed: $new still has t2pr skill $(basename "$d")"
+  done
   git -C "$new" fsck --no-progress >/dev/null 2>&1 || die "check failed: git fsck in $new"
 
   cfg_set old "$old"
   cfg_set data "$new"
   echo "data repo: $new (own git, no remote)"
   echo "removed (engine has them):${removed:- none}"
-  echo "custom skills moved to $engine:${moved:- none}"
+  echo "custom skills kept in the data repo:${custom:- none}"
   echo "kept (only in the old workbench):${kept:- none}"
   echo "next: t2pr mode new"
 }

@@ -17,10 +17,10 @@ level (1 walkthrough, 2 learn) and instructions, and runs the `pr-explain` skill
 runs the engine with a separate data repo. `t2pr mode` switches; only new sessions see the change.
 
 **Engine**: the t2pr code (scripts, skills, agent, templates) at one approved commit, in new mode.
-Client custom skills sit in it too, outside its git.
 
 **Data repo**: the client content in new mode: knowledge, `INDEX.md`, `repositories.local.yaml`,
-client rules in `AGENTS.md`, and the local `tasks/`, `proposals/`, `prs/`. No t2pr files. The
+client rules in `AGENTS.md`, client custom skills, and the local `tasks/`, `proposals/`, `prs/`.
+No t2pr files. The
 prompt calls it the workbench checkout.
 
 **Captain**: the coordinator profile (`.github/agents/ticket-captain.agent.md`) that a `kickoff`

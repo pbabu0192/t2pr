@@ -46,6 +46,9 @@ old=$tmp/old
 cp -PRp "$src" "$old"
 mkdir -p "$old/.github/skills/acme-deploy" "$old/knowledge" "$old/tasks/PROJ-1/svc" "$old/svc-clone"
 echo 'name: acme-deploy' > "$old/.github/skills/acme-deploy/SKILL.md"
+mkdir -p "$old/.github/skills/acme-deploy/scripts"
+printf '#!/bin/sh\ncd "$(dirname "$0")/../../../.." && pwd -P\n' > "$old/.github/skills/acme-deploy/scripts/root.sh"
+chmod +x "$old/.github/skills/acme-deploy/scripts/root.sh"
 echo 'echo acme' > "$old/scripts/acme-tool.sh"
 echo 'old t2pr text' >> "$old/scripts/start-ticket.sh.notes"
 echo '# Messaging | client fact' > "$old/knowledge/client-messaging.md"
@@ -83,7 +86,10 @@ out=$("$t2pr" copy-data --keep 1 "$old" "$data" 2>&1) && ok "copy-data: runs" ||
 [ ! -e "$T2PR_STATE_DIR/copy.lock.d" ] && ok "copy-data: lock released" || bad "copy-data: lock released"
 [ -z "$(git -C "$data" remote)" ] && ok "data: no remote" || bad "data: no remote"
 [ "$(git -C "$data" rev-list --count HEAD)" -eq 3 ] && ok "data: history copied + split commit" || bad "data: history copied + split commit"
-[ ! -e "$data/.github/skills" ] && ok "data: no skills" || bad "data: no skills"
+[ ! -e "$data/.github/skills/ticket-workflow" ] && [ ! -e "$data/.github/skills/tracker" ] &&
+  ok "data: no t2pr skills" || bad "data: no t2pr skills"
+[ "$("$data/.github/skills/acme-deploy/scripts/root.sh")" = "$(cd "$data" && pwd -P)" ] &&
+  ok "data: custom skill stays, its relative root is the data repo" || bad "data: custom skill stays, its relative root is the data repo"
 [ ! -e "$data/.github/agents/ticket-captain.agent.md" ] && [ ! -e "$data/scripts/start-ticket.sh" ] && [ ! -e "$data/templates/plan.md" ] &&
   ok "data: no t2pr agent, scripts or templates" || bad "data: no t2pr agent, scripts or templates"
 [ -f "$data/scripts/acme-tool.sh" ] && ok "data: client-only script kept" || bad "data: client-only script kept"
@@ -95,8 +101,7 @@ git -C "$data" check-ignore -q tasks/PROJ-1/learning.md && ok "data: tasks/ stil
 grep -qx 'Run ./gradlew check before handoff.' "$data/AGENTS.md" && ! grep -q 'Create the PR after' "$data/AGENTS.md" &&
   ! grep -q '^## Human gates' "$data/AGENTS.md" && grep -q 'follow the engine' "$data/AGENTS.md" &&
   ok "data: AGENTS.md has only the picked client rule" || bad "data: AGENTS.md has only the picked client rule"
-[ -f "$engine/.github/skills/acme-deploy/SKILL.md" ] && grep -qx '/.github/skills/acme-deploy/' "$engine/.git/info/exclude" &&
-  ok "engine: custom skill moved in and excluded" || bad "engine: custom skill moved in and excluded"
+[ ! -e "$engine/.github/skills/acme-deploy" ] && ok "engine: no custom skill copied in" || bad "engine: no custom skill copied in"
 [ -z "$(git -C "$engine" status --porcelain)" ] && ok "engine: git sees no change" || bad "engine: git sees no change"
 grep -qx "data=$data" "$T2PR_CONFIG_DIR/mode" && ok "copy-data: records the data repo" || bad "copy-data: records the data repo"
 
@@ -105,7 +110,6 @@ git -C "$old" worktree add -q -b client-wt "$tmp/old-wt"
 echo 'worktree-only page' > "$tmp/old-wt/knowledge/wt-page.md"
 git -C "$tmp/old-wt" add -A && git -C "$tmp/old-wt" commit -qm 'wt page'
 echo 'wt untracked' > "$tmp/old-wt/wt-notes.txt"
-wt_engine_skills=$(cat "$engine/.git/info/exclude")
 cp "$T2PR_CONFIG_DIR/mode" "$tmp/mode.saved"
 out=$("$t2pr" copy-data --keep none "$tmp/old-wt" "$tmp/data-wt" 2>&1) && ok "copy-data: worktree source runs" || { bad "copy-data: worktree source runs"; printf '%s\n' "$out" >&2; }
 [ -d "$tmp/data-wt/.git" ] && [ "$(git -C "$tmp/data-wt" rev-parse --abbrev-ref HEAD)" = client-wt ] &&
@@ -115,7 +119,6 @@ out=$("$t2pr" copy-data --keep none "$tmp/old-wt" "$tmp/data-wt" 2>&1) && ok "co
 [ -z "$(git -C "$tmp/data-wt" remote)" ] && [ ! -e "$tmp/data-wt/.git/objects/info/alternates" ] &&
   [ -z "$(git -C "$tmp/data-wt" status --porcelain)" ] &&
   ok "data from worktree: no remote, own objects, clean after split commit" || bad "data from worktree: no remote, own objects, clean"
-[ "$wt_engine_skills" = "$(cat "$engine/.git/info/exclude")" ] || bad "copy-data: second copy must not add custom skills twice"
 rm -rf "$tmp/data-wt"
 cp "$tmp/mode.saved" "$T2PR_CONFIG_DIR/mode"
 
@@ -177,7 +180,7 @@ kill "$sleeper" 2>/dev/null; wait "$sleeper" 2>/dev/null || true
 echo change >> "$src/README.md" && git -C "$src" commit -qam 'docs: change'
 sha2=$(git -C "$src" rev-parse HEAD)
 expect "engine update: to a new approved sha" "$t2pr" engine "$sha2" --yes
-[ "$(git -C "$engine" rev-parse HEAD)" = "$sha2" ] && [ -f "$engine/.github/skills/acme-deploy/SKILL.md" ] &&
+[ "$(git -C "$engine" rev-parse HEAD)" = "$sha2" ] && [ -f "$data/.github/skills/acme-deploy/SKILL.md" ] &&
   ok "engine update: custom skill untouched" || bad "engine update: custom skill untouched"
 mkdir -p "$src/.github/skills/acme-deploy" && echo x > "$src/.github/skills/acme-deploy/SKILL.md"
 git -C "$src" add -A && git -C "$src" commit -qm 'feat: clash'

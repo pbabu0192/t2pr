@@ -160,12 +160,12 @@ t2pr mode                                           # menu; or: t2pr mode new | 
 - `copy-data` stops if a session uses the old workbench, and pauses old-mode `kickoff` while it
   runs. The old workbench can be a clone or a worktree. It copies every file (tracked, untracked,
   ignored), checks the file list and checksums, and makes an independent repo with the full history
-  and no remote (`git clone --bare --no-local`). Then it removes the t2pr files and skills from the copy. A skill t2pr
-  does not have is a client custom skill: it moves into the engine, outside the engine's git. You
-  pick the client lines of the old `AGENTS.md`; the copy keeps only those. The old workbench is not
+  and no remote (`git clone --bare --no-local`). Then it removes the t2pr files and t2pr skills from
+  the copy. A skill t2pr does not have is a client custom skill: it stays in the data repo,
+  unchanged, so its own relative paths still work. You pick the client lines of the old `AGENTS.md`; the copy keeps only those. The old workbench is not
   changed.
 - `t2pr engine <sha>` refuses while a new-mode session runs, and stops if t2pr adds a skill with
-  the name of a custom skill. It never changes the custom skills.
+  the name of a custom skill. It never changes the data repo.
 - A mode change affects new sessions only. Each session keeps its engine and data root
   (`T2PR_ENGINE_ROOT`, `T2PR_DATA_ROOT`, also in its session marker), so `init-task.sh`,
   `status.sh`, `learnings.sh`, the tracker scripts and the guard use the right folder.
