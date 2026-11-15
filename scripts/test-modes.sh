@@ -68,7 +68,7 @@ engine=$(CDPATH= cd -- "$T2PR_ENGINE_DIR" && pwd)
 refuse "engine: unknown sha refused" "unknown version or commit" "$t2pr" engine deadbeef --yes
 refuse "engine: unknown version refused" "unknown version or commit" "$t2pr" engine v9.9.9 --yes
 refuse "engine: a branch name is refused" "exact commit sha" "$t2pr" engine main --yes
-refuse "engine: no approval, no change" "not approved" sh -c "printf 'n\n' | '$t2pr' engine $sha1"
+out=$("$t2pr" engine "$sha1" 2>&1 </dev/null) && has "$out" 'already at' && ok "engine: same version asks nothing" || bad "engine: same version ($out)"
 
 # copy-data
 refuse "copy-data: target must not exist" "already exists" "$t2pr" copy-data "$old" "$tmp"
@@ -148,11 +148,12 @@ out=$(T2PR_RC_FILES=$tmp/zshrc "$t2pr" install --yes "$tmp/bin" 2>&1) || true
   ok "install: t2pr, kickoff and prsum in the bin folder" || bad "install: commands ($out)"
 grep -q '^# t2pr install: alias kickoff=' "$tmp/zshrc" && grep -q '^# t2pr install:   alias prsum=' "$tmp/zshrc" &&
   grep -qx 'alias kk=ls' "$tmp/zshrc" && grep -qx 'export X=1' "$tmp/zshrc" && [ -f "$tmp/zshrc.t2pr-bak" ] &&
-  ok "install: old aliases commented out, rest kept, backup made" || bad "install: aliases ($(cat "$tmp/zshrc"))"
+  has "$out" 'line 2' && has "$out" 'kickoff → /old/scripts/start-ticket.sh' &&
+  ok "install: old aliases listed by line, commented out, rest kept, backup made" || bad "install: aliases ($(cat "$tmp/zshrc"))"
 out=$(COPILOT_BIN=echo "$tmp/bin/kickoff" PROJ-6 svc 2>&1) || true
 has "$out" "Workbench checkout: $data. t2pr engine: $engine." && ok "install: kickoff command runs the current mode" || bad "install: kickoff command ($out)"
 out=$(T2PR_RC_FILES=$tmp/zshrc "$t2pr" install "$tmp/bin" < /dev/null 2>&1) || true
-! has "$out" 'old aliases' && ok "install: a second run finds no aliases" || bad "install: second run ($out)"
+! has "$out" 'Old aliases' && ok "install: a second run finds no aliases" || bad "install: second run ($out)"
 
 # kickoff in old mode: old workbench, unchanged behaviour
 "$t2pr" mode old >/dev/null
@@ -209,6 +210,7 @@ has "$out" 'BREAKING CHANGES' && has "$out" 'drop the old layout' && has "$out" 
   ok "update: breaking first, all changes listed, moves to newest release" || bad "update: newest release ($out)"
 out=$("$t2pr" version 2>&1)
 has "$out" 'v2.0.0 (' && ok "version: shows the release tag" || bad "version: shows the release tag ($out)"
+[ "$(printf '%s\n' "$out" | grep -c "$(basename "$data")")" -eq 1 ] && ok "version: each folder shown once" || bad "version: folder repeated ($out)"
 expect "engine: a release tag is accepted" "$t2pr" engine v1.1.0 --yes
 grep -q '^engine_version=v1.1.0 (' "$T2PR_CONFIG_DIR/mode" &&
   ok "engine: records the version" || bad "engine: records the version"

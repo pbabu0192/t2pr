@@ -24,7 +24,15 @@ EOF
   exit 2
 }
 
-die() { echo "t2pr: $*" >&2; exit 1; }
+die() { echo "❌ t2pr: $*" >&2; exit 1; }
+
+# Output style: a title line, indented ✅/⚠️/❌ lines, short paths, a numbered 👉 Next.
+next_steps() { # <step>...
+  echo
+  echo "👉 Next:"
+  i=1
+  for step in "$@"; do echo "  $i. $step"; i=$((i + 1)); done
+}
 
 config_dir=${T2PR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/t2pr}
 config=$config_dir/mode
@@ -113,14 +121,21 @@ launch() { # <launcher script name> [args]
   esac
 }
 
-show_modes() {
+show_modes() { # the two modes, the current one marked
   mode=$(cfg mode); mode=${mode:-old}
   engine=$(cfg engine)
-  sha=''
-  [ -n "$engine" ] && sha=$(version_of "$engine" HEAD 2>/dev/null || true)
-  echo "current mode: $mode"
-  echo "  1) old  $(cfg old)"
-  echo "  2) new  engine ${engine:-(not set)}${sha:+ @ $sha}, data $(cfg data)"
+  ver=''
+  [ -n "$engine" ] && ver=$(version_of "$engine" HEAD 2>/dev/null || true)
+  m1='   '; m2='   '
+  [ "$mode" = old ] && m1=' ← '
+  [ "$mode" = new ] && m2=' ← '
+  old=$(cfg old); data=$(cfg data)
+  echo "  1) old$m1 $(path_or "$old" "(not set: t2pr mode old <path>)")"
+  if [ -n "$engine" ]; then
+    echo "  2) new$m2 engine ${ver:-?}, data $(path_or "$data" "(not set: t2pr copy-data)")"
+  else
+    echo "  2) new$m2 (not set: t2pr engine <vX.Y.Z> --from <repo>)"
+  fi
 }
 
 set_mode() { # <old|new> [old path]
@@ -139,16 +154,23 @@ set_mode() { # <old|new> [old path]
     *) usage ;;
   esac
   cfg_set mode "$1"
-  echo "mode: $1. New sessions use it; running sessions keep their engine and data root."
+  if [ "$1" = old ]; then
+    echo "✅ mode: old → $(short_path "$(cfg old)")"
+  else
+    echo "✅ mode: new → engine $(version_of "$(cfg engine)" HEAD), data $(short_path "$(cfg data)")"
+  fi
+  echo "   ℹ️  new sessions only; running sessions keep their folders"
 }
 
 cmd_mode() {
   if [ "$#" -gt 0 ]; then set_mode "$@"; return; fi
+  mode=$(cfg mode); mode=${mode:-old}
+  echo "🔀 t2pr mode"
   show_modes
-  printf 'choose 1 or 2 (Enter keeps the current mode): '
+  printf '❓ Choose 1 or 2 (Enter keeps %s): ' "$mode"
   read -r choice || choice=''
   case $choice in
-    '') echo "unchanged" ;;
+    '') echo "✅ unchanged: $mode" ;;
     1) set_mode old ;;
     2) set_mode new ;;
     *) die "not a choice: $choice" ;;
@@ -175,19 +197,26 @@ cmd_update() {
   latest=$(git -C "$dir" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
   [ -n "$latest" ] || die "no release yet (no vX.Y.Z tag)"
   if [ "$(git -C "$dir" rev-parse "refs/tags/$latest^{commit}")" = "$(git -C "$dir" rev-parse HEAD)" ]; then
-    echo "up to date: $latest"
+    echo "✅ up to date: $latest"
     return 0
   fi
   breaking=$(git -C "$dir" log --no-merges --format='%h %s%n%b' "HEAD..refs/tags/$latest" |
     grep -E '^[0-9a-f]+ [a-z]+(\([^)]*\))?!:|BREAKING CHANGE' || true)
-  [ -z "$breaking" ] || printf 'BREAKING CHANGES (read first):\n%s\n\n' "$(printf '%s\n' "$breaking" | sed 's/^/  /')"
+  [ -z "$breaking" ] || printf '⚠️  BREAKING CHANGES (read first):\n%s\n\n' "$(printf '%s\n' "$breaking" | sed 's/^/  • /')"
   cmd_engine "$latest" "$@"
 }
 
 cmd_version() {
-  show_modes
-  echo "  data repo: $(cfg data)"
-  echo "  old workbench: $(cfg old)"
+  mode=$(cfg mode); engine=$(cfg engine); data=$(cfg data); old=$(cfg old)
+  echo "🧰 t2pr"
+  echo "  mode    ${mode:-old}"
+  if [ -n "$engine" ]; then
+    echo "  engine  $(version_of "$engine" HEAD 2>/dev/null || echo '?')   $(short_path "$engine")"
+  else
+    echo "  engine  (not installed)"
+  fi
+  echo "  data    $(path_or "$data" "(not set)")"
+  echo "  old     $(path_or "$old" "(not set)")"
 }
 
 cmd_engine() {
@@ -210,7 +239,9 @@ cmd_engine() {
   dir=${T2PR_ENGINE_DIR:-$(cfg engine)}
   dir=${dir:-$HOME/.t2pr/engine}
   from=${from:-$(cfg source)}
+  fresh=0
   if [ ! -d "$dir/.git" ]; then
+    fresh=1
     [ -n "$from" ] || die "first install needs --from <git url or path of the t2pr repo>"
     [ ! -e "$dir" ] || die "$dir exists but is not a git checkout"
     mkdir -p "$(dirname "$dir")"
@@ -232,15 +263,20 @@ $(git -C "$dir" status --short)"
       die "t2pr $sha has a skill named '$name', the same as your custom skill in $(cfg data); rename the custom skill first"
     fi
   done
-  if cur=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null); then
-    echo "engine $dir: $(git -C "$dir" rev-parse --short "$cur") → $(git -C "$dir" rev-parse --short "$full")"
-    git -C "$dir" log --oneline --no-merges "$cur..$full" | sed 's/^/  /'
+  new_ver=$(version_of "$dir" "$full")
+  echo "⚙️  t2pr engine"
+  if [ "$fresh" -eq 0 ] && cur=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null); then
+    [ "$cur" != "$full" ] || { echo "  ✅ already at $new_ver"; return 0; }
+    echo "  🔄 update: $(version_of "$dir" "$cur") → $new_ver"
+    echo "  📜 changes:"
+    git -C "$dir" log --no-merges --format='    • %s' "$cur..$full"
   else
-    echo "engine $dir: new install at $(git -C "$dir" rev-parse --short "$full")"
-    git -C "$dir" log --oneline -5 "$full" | sed 's/^/  /'
+    echo "  🆕 new install: $new_ver → $(short_path "$dir")"
+    echo "  📜 latest changes:"
+    git -C "$dir" log --no-merges --format='    • %s' -5 "$full"
   fi
   if [ "$yes" -ne 1 ]; then
-    printf 'Approve this engine version? [y/N] '
+    printf '❓ Approve %s? [y/N] ' "${new_ver%% *}"
     read -r ok || ok=''
     case $ok in y|Y|yes) ;; *) die "not approved; nothing changed" ;; esac
   fi
@@ -251,7 +287,12 @@ $(git -C "$dir" status --short)"
   cfg_set engine_sha "$full"
   cfg_set engine_version "$(version_of "$dir" "$full")"
   [ -z "$from" ] || cfg_set source "$from"
-  echo "engine at $(git -C "$dir" rev-parse --short HEAD); custom skills (data repo, not touched): $(custom_skills | tr '\n' ' ')"
+  echo "  ✅ engine at $(version_of "$dir" HEAD)"
+  skills=$(custom_skills | tr '\n' ' ' | sed 's/ $//; s/ /, /g')
+  [ -z "$skills" ] || echo "  🧩 custom skills in the data repo, not touched: $skills"
+  if [ -z "$(cfg data)" ]; then next_steps "t2pr copy-data <old workbench> <new data repo>"
+  elif [ "$(cfg mode)" != new ]; then next_steps "t2pr mode new"
+  fi
 }
 
 # File list with checksums, for comparing two trees (the top-level .git is compared by git).
@@ -300,14 +341,15 @@ $busy$busy2"
   lock_take copy 0 "$old" || die "another copy-data runs on $(lock_note copy || true)"
   trap 'lock_drop copy' EXIT
   trap 'lock_drop copy; exit 130' INT TERM
-  echo "old-mode sessions are paused until the copy ends"
+  echo "📦 t2pr copy-data"
+  echo "  🔒 old-mode sessions paused"
 
   # 2. Copy every file (tracked, untracked, ignored), then make an independent git repo with
   #    the full history: all branches and tags, own objects, no remote, no worktree links.
   mkdir "$new"
   (cd "$old" && find . -mindepth 1 -maxdepth 1 ! -name .git -exec cp -PRp {} "$new/" \;)
   [ "$(tree_sums "$old")" = "$(tree_sums "$new")" ] || die "copy check failed: $new differs from $old (old workbench not changed; $new left for a look)"
-  echo "copied: $(tree_sums "$new" | wc -l | tr -d ' ') files, list and checksums match"
+  echo "  ✅ copied $(tree_sums "$new" | wc -l | tr -d ' ') files; list and checksums match"
   git clone -q --bare --no-local "$common" "$new/.git"
   git -C "$new" config core.bare false
   for r in $(git -C "$new" remote); do git -C "$new" remote remove "$r"; done
@@ -316,7 +358,8 @@ $busy$busy2"
     *) git -C "$new" update-ref --no-deref HEAD "$head_ref" ;;
   esac
   git -C "$new" reset -q   # index from HEAD; the copied files stay as they are
-  echo "git: $(git -C "$new" rev-list --count HEAD) commits on $(git -C "$new" rev-parse --abbrev-ref HEAD); not copied: stash, reflog, local git config, hooks"
+  echo "  ✅ git: $(git -C "$new" rev-list --count HEAD) commits on $(git -C "$new" rev-parse --abbrev-ref HEAD), own history, no remote"
+  echo "     ℹ️  not copied: stash, reflog, local git config, hooks"
 
   # 3. Skills: a skill the engine has is removed; a client custom skill stays in the data repo
   #    unchanged, so its own relative paths still find the data repo.
@@ -358,10 +401,11 @@ $busy$busy2"
     awk 'NR == FNR { seen[$0] = 1; next } NF && !($0 in seen) { print }' \
       "$engine/AGENTS.md" "$new/AGENTS.md" > "$new/.agents-candidates"
     if [ -s "$new/.agents-candidates" ]; then
-      echo "lines in the old AGENTS.md that are not in the engine AGENTS.md:"
-      awk '{ printf "  %3d  %s\n", NR, $0 }' "$new/.agents-candidates"
+      echo
+      echo "📝 Client rules: lines in the old AGENTS.md that t2pr does not have:"
+      awk '{ printf "  %2d  %s\n", NR, $0 }' "$new/.agents-candidates"
       if [ "$have_keep" -eq 0 ]; then
-        printf 'keep which as client rules? (numbers, all, none) [none] '
+        printf '❓ Keep which? (numbers, all, none) [none] '
         read -r keep || keep=''
       fi
     fi
@@ -377,6 +421,7 @@ $busy$busy2"
       awk -v keep=" $keep " 'index(keep, " " NR " ") { print }' "$new/.agents-candidates"
     } > "$new/AGENTS.md"
     rm -f "$new/.agents-candidates"
+    echo "  ✅ AGENTS.md: $(printf '%s\n' $keep | grep -c . || true) client rules"
   fi
 
   # 6. Commit and check.
@@ -394,11 +439,38 @@ $busy$busy2"
 
   cfg_set old "$old"
   cfg_set data "$new"
-  echo "data repo: $new (own git, no remote)"
-  echo "removed (engine has them):${removed:- none}"
-  echo "custom skills kept in the data repo:${custom:- none}"
-  echo "kept (only in the old workbench):${kept:- none}"
-  echo "next: t2pr mode new"
+  # The full list goes to a log file outside the data repo; the screen gets the counts.
+  log=$state/copy-data-$(date +%Y%m%d-%H%M%S).log
+  { echo "old: $old"; echo "data: $new"; echo "removed:"; printf '  %s\n' $removed
+    echo "custom skills kept:"; printf '  %s\n' $custom; echo "client files kept in t2pr folders:"; printf '  %s\n' $kept; } > "$log"
+  counts=$(printf '%s\n' $removed | awk '
+    /^\.github\/skills\// { s++; next } /^\.github\/agents\// { a++; next }
+    /^scripts\// { c++; next } /^templates\// { t++; next } NF { o++ }
+    function n(k, w) { return k " " w (k == 1 ? "" : "s") }
+    END { printf "%s, %s, %s, %s, %d other", n(s+0, "skill"), n(a+0, "agent"), n(c+0, "script"), n(t+0, "template"), o }')
+  echo
+  echo "  ✅ data repo: $(short_path "$new")"
+  echo "  🧹 removed t2pr files: $counts"
+  echo "     📄 full list: $(short_path "$log")"
+  echo "  🧩 custom skills kept: $(printf '%s\n' $custom | paste -sd, - | sed 's/,/, /g' | sed 's/^$/none/')"
+  [ -z "$kept" ] || echo "  📁 client files kept in t2pr folders: $(printf '%s\n' $kept | wc -l | tr -d ' ') (see the list)"
+  echo "  🔓 old-mode sessions resumed"
+  next_steps "t2pr mode new"
+}
+
+path_or() { # <path> <text when empty>
+  if [ -n "$1" ]; then short_path "$1"; else printf '%s\n' "$2"; fi
+}
+
+# ~ for $HOME; a long path keeps its first two folders and its file name.
+short_path() {
+  printf '%s\n' "$1" | awk -v h="$HOME" '{
+    if (h != "" && index($0, h) == 1) $0 = "~" substr($0, length(h) + 1)
+    if (length($0) <= 60) { print; next }
+    n = split($0, p, "/")
+    if (n <= 4) { print; next }
+    print p[1] "/" p[2] "/" p[3] "/…/" p[n]
+  }'
 }
 
 cmd_install() {
@@ -407,40 +479,61 @@ cmd_install() {
   bin=${1:-$HOME/.local/bin}
   mkdir -p "$bin"
   cp "$0" "$bin/t2pr.tmp.$$" && chmod +x "$bin/t2pr.tmp.$$" && mv "$bin/t2pr.tmp.$$" "$bin/t2pr"
-  echo "installed $bin/t2pr"
+  echo "🧰 t2pr install"
   # kickoff and prsum are links to t2pr; t2pr reads the name it was started with.
+  made=t2pr
   for name in kickoff prsum; do
     if [ -e "$bin/$name" ] && [ "$(readlink "$bin/$name" 2>/dev/null)" != t2pr ]; then
-      echo "skipped $bin/$name: a different file has that name; remove it, then run t2pr install again"
+      echo "  ❌ $name: $(short_path "$bin/$name") is a different file; remove it, then run t2pr install again"
     else
-      ln -sfn t2pr "$bin/$name" && echo "installed $bin/$name"
+      ln -sfn t2pr "$bin/$name" && made="$made, $name"
     fi
   done
+  echo "  ✅ $made → $(short_path "$bin")"
+  next=''
   case ":$PATH:" in
     *":$bin:"*) ;;
-    *) echo "add to your shell profile: export PATH=\"$bin:\$PATH\"" ;;
+    *) next="add to ~/.zshrc: export PATH=\"$(short_path "$bin"):\$PATH\"" ;;
   esac
   # Old aliases run before a command on the PATH, so they would hide the new kickoff and prsum.
   for rc in ${T2PR_RC_FILES:-$HOME/.zshrc $HOME/.bashrc $HOME/.bash_profile $HOME/.zprofile $HOME/.profile}; do
     [ -f "$rc" ] || continue
     hits=$(grep -n -E '^[[:space:]]*alias[[:space:]]+(kickoff|prsum)=' "$rc" || true)
     [ -n "$hits" ] || continue
-    echo "old aliases in $rc hide the new commands:"
-    printf '%s\n' "$hits" | sed 's/^/  /'
+    count=$(printf '%s\n' "$hits" | wc -l | tr -d ' ')
+    echo
+    echo "⚠️  Old aliases in $(short_path "$rc") hide kickoff and prsum:"
+    printf '%s\n' "$hits" | while IFS= read -r hit; do
+      line=${hit%%:*}
+      def=${hit#*:}
+      name=$(printf '%s\n' "$def" | sed -E 's/^[[:space:]]*alias[[:space:]]+([a-z]+)=.*/\1/')
+      target=$(printf '%s\n' "$def" | sed -E "s/^[^=]*=//; s/^[\"']//; s/[\"'][[:space:]]*$//")
+      printf '  line %-4s %-7s → %s\n' "$line" "$name" "$(short_path "$target")"
+    done
     ok=n
     if [ "$yes" -eq 1 ]; then ok=y
-    elif [ -t 0 ]; then printf 'Comment them out? A backup is kept as %s.t2pr-bak [Y/n] ' "$rc"; read -r ok || ok=n; ok=${ok:-y}
+    elif [ -t 0 ]; then
+      printf '❓ Comment out these %s lines? Backup: %s [Y/n] ' "$count" "$(short_path "$rc.t2pr-bak")"
+      read -r ok || ok=n; ok=${ok:-y}
     fi
     case $ok in
       y|Y|yes)
         cp -p "$rc" "$rc.t2pr-bak"
         awk '/^[[:space:]]*alias[[:space:]]+(kickoff|prsum)=/ { print "# t2pr install: " $0; next } { print }' "$rc.t2pr-bak" > "$rc"
-        echo "commented out in $rc; in open terminals run: unalias kickoff prsum"
+        echo "  ✅ commented out"
+        next="${next:+$next
+}open a new terminal (the old aliases stay in terminals that are open now)"
         ;;
-      *) echo "left unchanged; remove them by hand, or run: t2pr install --yes" ;;
+      *) echo "  ➖ left unchanged; to do it later: t2pr install --yes" ;;
     esac
   done
-  [ -n "$(cfg old)" ] || echo "then: t2pr mode old <your current workbench path>"
+  [ -n "$(cfg old)" ] || next="${next:+$next
+}t2pr mode old <current workbench path>"
+  if [ -n "$next" ]; then
+    echo
+    echo "👉 Next:"
+    printf '%s\n' "$next" | awk '{ printf "  %d. %s\n", NR, $0 }'
+  fi
 }
 
 # Started as kickoff or prsum (links made by t2pr install).
