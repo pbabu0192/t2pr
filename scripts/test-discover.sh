@@ -165,7 +165,7 @@ dependencies {
     testImplementation('org.junit.jupiter:junit-jupiter:5.10.0')
 }
 EOF
-printf 'micronautVersion=4.6.2\nkotlinVersion = 1.9.24\norg.gradle.jvmargs=-Xmx2g\n' > "$repo/gradle.properties"
+printf 'micronautVersion=4.6.2\nkotlinVersion = 1.9.24\norg.gradle.jvmargs=-Xmx2g\nacmeSdkVersion=7.1\n' > "$repo/gradle.properties"
 cat > "$repo/gradle/libs.versions.toml" <<'EOF'
 [versions]
 reactor = "3.6.5"
@@ -184,8 +184,9 @@ for want in \
   '- io.vavr:vavr 0.10.4 | build.gradle.kts:5' \
   '- org.junit.jupiter:junit-jupiter 5.10.0 | build.gradle.kts:7' \
   '- plugin io.micronaut.application 4.4.2 | build.gradle.kts:2' \
-  '- io.micronaut.platform:micronaut-platform 4.6.2 | gradle.properties:1 (micronautVersion)' \
-  '- org.jetbrains.kotlin:kotlin-stdlib 1.9.24 | gradle.properties:2 (kotlinVersion)' \
+  '- property micronautVersion 4.6.2 | gradle.properties:1' \
+  '- property kotlinVersion 1.9.24 | gradle.properties:2' \
+  '- property acmeSdkVersion 7.1 | gradle.properties:4' \
   '- io.projectreactor:reactor-core 3.6.5 | gradle/libs.versions.toml:6' \
   '- org.apache.kafka:kafka-clients 3.7.0 | gradle/libs.versions.toml:7' \
   '- io.micronaut:micronaut-http-client (from platform/BOM) | gradle/libs.versions.toml:5' \
@@ -202,7 +203,7 @@ cat > "$tmp/bin/curl" <<'EOF'
 case "$*" in
   *kafka-clients*) exit 7 ;;
   *a:%22vavr%22*) echo '{"response":{"docs":[{"latestVersion":"0.10.5"}]}}' ;;
-  *micronaut-platform*) echo '{"response":{"docs":[{"latestVersion":"4.10.32"}]}}' ;;
+  *micronaut-http-client*) echo '{"response":{"docs":[{"latestVersion":"4.10.0"}]}}' ;;
   *reactor-core*) echo '{"response":{"docs":[{"latestVersion":"3.6.5"}]}}' ;;
   *) echo '{"response":{"docs":[]}}' ;;
 esac
@@ -211,7 +212,7 @@ chmod +x "$tmp/bin/curl"
 out=$(PATH="$tmp/bin:$PATH" "$facts" "$repo") || no "facts online must succeed: $out"
 for want in \
   '- io.vavr:vavr 0.10.4 → 0.10.5' \
-  '- io.micronaut.platform:micronaut-platform 4.6.2 → 4.10.32' \
+  '- newest version of property micronautVersion: no Maven coordinate; look it up in the product' \
   '- io.projectreactor:reactor-core 3.6.5 (latest)' \
   'Source: Maven Central search, checked' \
   '- newest version of org.apache.kafka:kafka-clients: Maven Central did not answer' \
@@ -232,6 +233,14 @@ printf '%s\n' "$out" | grep -Fq -- '- dependency tree: no ./gradlew in the repo'
   no "facts --resolve must report a missing gradlew"
 
 if "$facts" "$repo" --bogus >/dev/null 2>&1; then no "facts must reject unknown flags"; fi
+
+# Stack-neutral: the Discover scripts and skill must not name a specific framework or library.
+for f in "$script_dir/discover-facts.sh" "$script_dir/discover-check.sh" \
+  "$script_dir/../.github/skills/discover/HELPERS.md"; do
+  if grep -n -i -E 'micronaut|spring|kotlin|quarkus|vavr|kafka|reactor|dynatrace|azure' "$f" >/dev/null; then
+    no "$(basename "$f") names a specific stack; keep Discover stack-neutral"
+  fi
+done
 
 [ "$failed" -eq 0 ] || exit 1
 echo "discover tests passed"

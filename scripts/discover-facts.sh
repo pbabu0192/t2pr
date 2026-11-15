@@ -112,17 +112,14 @@ if [ "$tool" = gradle ]; then
     ' "$repo/$f" >> "$tmp/declared"
   done
 
-  # gradle.properties: *Version properties. Known ones map to a Maven coordinate.
+  # gradle.properties: every *Version property, the same way for any stack. A property has no
+  # Maven coordinate, so its newest version is left to helper A (listed under Could not check).
   if [ -f "$repo/gradle.properties" ]; then
     awk '
       /^[[:space:]]*[A-Za-z0-9_.]*[Vv]ersion[[:space:]]*=/ {
         k = $0; sub(/[[:space:]]*=.*/, "", k); gsub(/[[:space:]]/, "", k)
         v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); sub(/[[:space:]]+$/, "", v)
-        c = "property " k
-        if (k == "micronautVersion") c = "io.micronaut.platform:micronaut-platform"
-        else if (k == "kotlinVersion") c = "org.jetbrains.kotlin:kotlin-stdlib"
-        else if (k == "springBootVersion") c = "org.springframework.boot:spring-boot"
-        printf "%s\t%s\tgradle.properties:%d (%s)\n", c, v, NR, k
+        printf "property %s\t%s\tgradle.properties:%d\n", k, v, NR
       }
     ' "$repo/gradle.properties" >> "$tmp/declared"
   fi
@@ -140,7 +137,12 @@ elif [ -s "$tmp/declared" ]; then
     failed=0
     cut -f1,2 "$tmp/declared" | sort -u > "$tmp/coords"
     while IFS='	' read -r coord ver; do
-      case $coord in plugin\ *|property\ *) continue ;; esac
+      case $coord in
+        plugin\ *|property\ *)
+          cnc "newest version of $coord: no Maven coordinate; look it up in the product's release notes"
+          continue
+          ;;
+      esac
       g=${coord%%:*}
       a=${coord#*:}
       if out=$(curl -fsS --max-time 10 "$search?q=g:%22$g%22+AND+a:%22$a%22&rows=1&wt=json" 2>/dev/null); then
