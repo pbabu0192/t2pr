@@ -10,7 +10,8 @@ number, take the repo from the `prsum` prompt, else from `git remote get-url ori
 ask if neither gives one. No level means 1. Follow the user's instructions over the defaults below.
 
 Workbench root: the `Workbench checkout:` path in the prompt, else three directories above this
-skill's resolved real path (`cd <skill dir> && pwd -P`).
+skill's resolved real path (`cd <skill dir> && pwd -P`). Scripts and this skill's files are under the
+prompt's `t2pr engine:` path, if given.
 
 ## Rules
 

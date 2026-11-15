@@ -1,0 +1,387 @@
+#!/bin/sh
+# t2pr: switch between the old workbench and the approved engine + client data repo.
+# Self-contained, so `t2pr install` can copy it to a bin folder outside every checkout.
+set -eu
+
+usage() {
+  cat >&2 <<'EOF'
+usage: t2pr kickoff [args]          start-ticket.sh of the current mode
+       t2pr prsum [args]            pr-explain.sh of the current mode
+       t2pr mode                    show the modes and choose one (menu)
+       t2pr mode old [<workbench>]  old mode: the old workbench, unchanged
+       t2pr mode new                new mode: engine + data repo
+       t2pr engine <sha> [--from <git url or path>] [--yes]
+                                    install or update the approved engine
+       t2pr copy-data [--keep "<n> ..."|all|none] <old workbench> <new data repo>
+                                    one-time copy of the client data
+       t2pr install [<bin dir>]     copy this command to ~/.local/bin (or <bin dir>)
+A mode change affects new sessions only; a running session keeps its engine and data root.
+EOF
+  exit 2
+}
+
+die() { echo "t2pr: $*" >&2; exit 1; }
+
+config_dir=${T2PR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/t2pr}
+config=$config_dir/mode
+state=${T2PR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/t2pr}
+
+cfg() { sed -n "s/^$1=//p" "$config" 2>/dev/null | head -n 1; }
+
+cfg_set() { # <key> <value>
+  mkdir -p "$config_dir"
+  { grep -v "^$1=" "$config" 2>/dev/null || true; printf '%s=%s\n' "$1" "$2"; } > "$config.tmp.$$"
+  mv "$config.tmp.$$" "$config"
+}
+
+abs() { (CDPATH= cd -- "$1" && pwd); }
+
+marker_get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
+
+# Prints "pid scope task" for each live session marker whose <key> equals <value>.
+live_sessions() { # <key> <value>
+  for f in "$state"/sessions/*; do
+    [ -f "$f" ] || continue
+    pid=${f##*/}
+    case $pid in ''|*[!0-9]*) continue ;; esac
+    kill -0 "$pid" 2>/dev/null || continue
+    [ "$(marker_get "$f" "$1")" = "$2" ] || continue
+    echo "  pid $pid $(marker_get "$f" T2PR_SCOPE) $(marker_get "$f" T2PR_TASK_DIR)"
+  done
+}
+
+# Atomic locks (mkdir). A lock whose process is gone is removed.
+#   engine: held by `t2pr engine` from the session check to the checkout, and by a new-mode
+#           launch while it writes its session marker, so no session can start mid-update.
+#   copy:   held by copy-data; old-mode launches of that workbench wait.
+lock_take() { # <name> [seconds to wait] [note]
+  ld=$state/$1.lock.d
+  mkdir -p "$state"
+  waited=0
+  while ! mkdir "$ld" 2>/dev/null; do
+    lp=$(cat "$ld/pid" 2>/dev/null || true)
+    if [ -n "$lp" ] && ! kill -0 "$lp" 2>/dev/null; then rm -rf "$ld"; continue; fi
+    [ "$waited" -lt "${2:-0}" ] || return 1
+    sleep 1; waited=$((waited + 1))
+  done
+  echo "$$" > "$ld/pid"
+  printf '%s\n' "${3:-}" > "$ld/note"
+}
+lock_drop() { rm -rf "$state/$1.lock.d"; }
+lock_note() { # <name>: prints the note of a live lock
+  ld=$state/$1.lock.d
+  lp=$(cat "$ld/pid" 2>/dev/null || true)
+  [ -n "$lp" ] && kill -0 "$lp" 2>/dev/null && cat "$ld/note"
+}
+
+launch() { # <launcher script name> [args]
+  launcher=$1; shift
+  mode=$(cfg mode); mode=${mode:-old}
+  case $mode in
+    old)
+      old=$(cfg old)
+      [ -n "$old" ] || die "no old workbench set; run: t2pr mode old <workbench path>"
+      [ -x "$old/scripts/$launcher" ] || die "not found: $old/scripts/$launcher"
+      if [ "$(lock_note copy || true)" = "$old" ]; then
+        die "copy-data is copying $old; old-mode sessions wait until it ends"
+      fi
+      exec env -u T2PR_ENGINE_ROOT -u T2PR_DATA_ROOT "$old/scripts/$launcher" "$@"
+      ;;
+    new)
+      engine=$(cfg engine); data=$(cfg data)
+      [ -x "$engine/scripts/$launcher" ] || die "no engine at '$engine'; run: t2pr engine <sha> --from <repo>"
+      [ -d "$data" ] || die "no data repo at '$data'; run: t2pr copy-data <old> <new>"
+      T2PR_ENGINE_ROOT=$engine T2PR_DATA_ROOT=$data
+      export T2PR_ENGINE_ROOT T2PR_DATA_ROOT
+      # The launcher execs Copilot, so this pid is the session pid. Its marker exists before
+      # the lock is released; `t2pr engine` then sees the session and refuses.
+      lock_take engine "${T2PR_LOCK_WAIT:-10}" || die "an engine update runs; try again when it ends"
+      trap 'lock_drop engine' EXIT
+      scope=kickoff; [ "$launcher" = pr-explain.sh ] && scope=prsum
+      mkdir -p "$state/sessions"
+      printf 'T2PR_SESSION=1\nT2PR_SCOPE=%s\nT2PR_TASK_DIR=\nT2PR_ENGINE_ROOT=%s\nT2PR_DATA_ROOT=%s\n' \
+        "$scope" "$engine" "$data" > "$state/sessions/$$"
+      lock_drop engine
+      trap - EXIT
+      exec "$engine/scripts/$launcher" "$@"
+      ;;
+    *) die "unknown mode '$mode' in $config" ;;
+  esac
+}
+
+show_modes() {
+  mode=$(cfg mode); mode=${mode:-old}
+  engine=$(cfg engine)
+  sha=''
+  [ -n "$engine" ] && sha=$(git -C "$engine" rev-parse --short HEAD 2>/dev/null || true)
+  echo "current mode: $mode"
+  echo "  1) old  $(cfg old)"
+  echo "  2) new  engine ${engine:-(not set)}${sha:+ @ $sha}, data $(cfg data)"
+}
+
+set_mode() { # <old|new> [old path]
+  case $1 in
+    old)
+      if [ "$#" -ge 2 ]; then
+        [ -d "$2" ] || die "not a folder: $2"
+        cfg_set old "$(abs "$2")"
+      fi
+      [ -n "$(cfg old)" ] || die "give the old workbench path: t2pr mode old <path>"
+      ;;
+    new)
+      [ -x "$(cfg engine)/scripts/start-ticket.sh" ] || die "no engine; run: t2pr engine <sha> --from <repo>"
+      [ -d "$(cfg data)" ] || die "no data repo; run: t2pr copy-data <old> <new>"
+      ;;
+    *) usage ;;
+  esac
+  cfg_set mode "$1"
+  echo "mode: $1. New sessions use it; running sessions keep their engine and data root."
+}
+
+cmd_mode() {
+  if [ "$#" -gt 0 ]; then set_mode "$@"; return; fi
+  show_modes
+  printf 'choose 1 or 2 (Enter keeps the current mode): '
+  read -r choice || choice=''
+  case $choice in
+    '') echo "unchanged" ;;
+    1) set_mode old ;;
+    2) set_mode new ;;
+    *) die "not a choice: $choice" ;;
+  esac
+}
+
+custom_skills() { # client custom skills: the skill folders in the data repo
+  data=$(cfg data)
+  [ -n "$data" ] && [ -d "$data/.github/skills" ] || return 0
+  for d in "$data"/.github/skills/*/; do [ -d "$d" ] && basename "$d"; done
+}
+
+cmd_engine() {
+  sha='' from='' yes=0
+  while [ "$#" -gt 0 ]; do
+    case $1 in
+      --from) [ "$#" -ge 2 ] || usage; from=$2; shift 2 ;;
+      --yes) yes=1; shift ;;
+      -*) usage ;;
+      *) [ -z "$sha" ] || usage; sha=$1; shift ;;
+    esac
+  done
+  [ -n "$sha" ] || usage
+  case $sha in
+    *[!0-9a-f]*|?|??|???|????|?????|??????) die "give the exact commit sha you approve (7 to 40 hex characters), not a branch or tag: $sha" ;;
+  esac
+  dir=${T2PR_ENGINE_DIR:-$(cfg engine)}
+  dir=${dir:-$HOME/.t2pr/engine}
+  from=${from:-$(cfg source)}
+  if [ ! -d "$dir/.git" ]; then
+    [ -n "$from" ] || die "first install needs --from <git url or path of the t2pr repo>"
+    [ ! -e "$dir" ] || die "$dir exists but is not a git checkout"
+    mkdir -p "$(dirname "$dir")"
+    git clone -q --no-checkout "$from" "$dir"
+  else
+    lock_take engine 0 || die "a session is starting or another update runs; try again"
+    trap 'lock_drop engine' EXIT
+    busy=$(live_sessions T2PR_ENGINE_ROOT "$(abs "$dir")")
+    [ -z "$busy" ] || die "sessions run on this engine; stop them or wait:
+$busy"
+    [ -z "$(git -C "$dir" status --porcelain)" ] || die "the engine has local changes; it must stay at an approved commit:
+$(git -C "$dir" status --short)"
+    [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+  fi
+  dir=$(abs "$dir")
+  full=$(git -C "$dir" rev-parse --verify -q "$sha^{commit}") || die "unknown commit: $sha"
+  for name in $(custom_skills); do
+    if git -C "$dir" cat-file -e "$full:.github/skills/$name" 2>/dev/null; then
+      die "t2pr $sha has a skill named '$name', the same as your custom skill in $(cfg data); rename the custom skill first"
+    fi
+  done
+  if cur=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null); then
+    echo "engine $dir: $(git -C "$dir" rev-parse --short "$cur") → $(git -C "$dir" rev-parse --short "$full")"
+    git -C "$dir" log --oneline "$cur..$full" | sed 's/^/  /'
+  else
+    echo "engine $dir: new install at $(git -C "$dir" rev-parse --short "$full")"
+    git -C "$dir" log --oneline -5 "$full" | sed 's/^/  /'
+  fi
+  if [ "$yes" -ne 1 ]; then
+    printf 'Approve this engine version? [y/N] '
+    read -r ok || ok=''
+    case $ok in y|Y|yes) ;; *) die "not approved; nothing changed" ;; esac
+  fi
+  git -C "$dir" -c advice.detachedHead=false checkout -q --detach "$full"
+  lock_drop engine
+  trap - EXIT
+  cfg_set engine "$dir"
+  cfg_set engine_sha "$full"
+  [ -z "$from" ] || cfg_set source "$from"
+  echo "engine at $(git -C "$dir" rev-parse --short HEAD); custom skills (data repo, not touched): $(custom_skills | tr '\n' ' ')"
+}
+
+# File list with checksums, for comparing two trees (the top-level .git is compared by git).
+tree_sums() {
+  (cd "$1" && find . -path ./.git -prune -o -type f -exec cksum {} + | awk '{ c = $1 " " $2; $1 = ""; $2 = ""; sub(/^  /, ""); print $0 "\t" c }' | LC_ALL=C sort
+   find . -path ./.git -prune -o -type l -print | LC_ALL=C sort | sed 's/$/\tlink/')
+}
+
+# t2pr-owned paths in a workbench. A file there that the engine tracks is removed from the
+# copy; a file only the old workbench has is client content and stays.
+owned_dirs='.github/agents .github/ISSUE_TEMPLATE scripts templates assets'
+owned_files='README.md WORKFLOW.md GLOSSARY.md PREREQUISITES.md repositories.example.yaml'
+
+cmd_copy_data() {
+  keep='' have_keep=0
+  while [ "$#" -gt 0 ]; do
+    case $1 in
+      --keep) [ "$#" -ge 2 ] || usage; keep=$2; have_keep=1; shift 2 ;;
+      -*) usage ;;
+      *) break ;;
+    esac
+  done
+  [ "$#" -eq 2 ] || usage
+  [ -d "$1" ] || die "not a folder: $1"
+  old=$(abs "$1")
+  new=$2
+  [ ! -e "$new" ] || die "already exists: $new"
+  [ -d "$(dirname "$new")" ] || die "parent folder does not exist: $(dirname "$new")"
+  new=$(abs "$(dirname "$new")")/$(basename "$new")
+  old_p=$(CDPATH= cd -- "$old" && pwd -P)
+  new_p=$(CDPATH= cd -- "$(dirname "$new")" && pwd -P)/$(basename "$new")
+  case $new_p/ in "$old_p"/*) die "the data repo must be outside the old workbench: $new" ;; esac
+  # The old workbench can be a full clone or a git worktree.
+  top=$(git -C "$old" rev-parse --show-toplevel 2>/dev/null) || die "not a git checkout: $old"
+  [ "$(CDPATH= cd -- "$top" && pwd -P)" = "$old_p" ] || die "give the top folder of the checkout: $top"
+  common=$(CDPATH= cd -- "$old" && CDPATH= cd -- "$(git rev-parse --git-common-dir)" && pwd -P)
+  head_ref=$(git -C "$old" symbolic-ref -q HEAD || git -C "$old" rev-parse HEAD)
+  engine=$(cfg engine)
+  [ -d "$engine/.git" ] || die "install the engine first: t2pr engine <sha> --from <repo>"
+
+  # 1. Pause old-workbench writes: no live session on it, and old-mode launch locked.
+  busy=$(ps -axo pid=,args= 2>/dev/null | grep -i copilot | grep -F -- "$old" | grep -v grep || true)
+  busy2=$(live_sessions T2PR_DATA_ROOT "$old")
+  [ -z "$busy$busy2" ] || die "sessions use $old; stop them first:
+$busy$busy2"
+  lock_take copy 0 "$old" || die "another copy-data runs on $(lock_note copy || true)"
+  trap 'lock_drop copy' EXIT
+  trap 'lock_drop copy; exit 130' INT TERM
+  echo "old-mode sessions are paused until the copy ends"
+
+  # 2. Copy every file (tracked, untracked, ignored), then make an independent git repo with
+  #    the full history: all branches and tags, own objects, no remote, no worktree links.
+  mkdir "$new"
+  (cd "$old" && find . -mindepth 1 -maxdepth 1 ! -name .git -exec cp -PRp {} "$new/" \;)
+  [ "$(tree_sums "$old")" = "$(tree_sums "$new")" ] || die "copy check failed: $new differs from $old (old workbench not changed; $new left for a look)"
+  echo "copied: $(tree_sums "$new" | wc -l | tr -d ' ') files, list and checksums match"
+  git clone -q --bare --no-local "$common" "$new/.git"
+  git -C "$new" config core.bare false
+  for r in $(git -C "$new" remote); do git -C "$new" remote remove "$r"; done
+  case $head_ref in
+    refs/*) git -C "$new" symbolic-ref HEAD "$head_ref" ;;
+    *) git -C "$new" update-ref --no-deref HEAD "$head_ref" ;;
+  esac
+  git -C "$new" reset -q   # index from HEAD; the copied files stay as they are
+  echo "git: $(git -C "$new" rev-list --count HEAD) commits on $(git -C "$new" rev-parse --abbrev-ref HEAD); not copied: stash, reflog, local git config, hooks"
+
+  # 3. Skills: a skill the engine has is removed; a client custom skill stays in the data repo
+  #    unchanged, so its own relative paths still find the data repo.
+  removed='' custom=''
+  if [ -d "$new/.github/skills" ]; then
+    for d in "$new"/.github/skills/*/; do
+      [ -d "$d" ] || continue
+      name=$(basename "$d")
+      if [ -n "$(git -C "$engine" ls-files ".github/skills/$name")" ]; then
+        rm -rf "$new/.github/skills/$name"; removed="$removed .github/skills/$name"
+      else
+        custom="$custom $name"
+      fi
+    done
+    rmdir "$new/.github/skills" 2>/dev/null || true
+  fi
+
+  # 4. Other t2pr files (same-name rule).
+  kept=''
+  for d in $owned_dirs; do
+    [ -d "$new/$d" ] || continue
+    find "$new/$d" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+    for f in $(cd "$new" && find "$d" \( -type f -o -type l \) | LC_ALL=C sort); do
+      if git -C "$engine" ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+        rm -f "$new/$f"; removed="$removed $f"
+      else
+        kept="$kept $f"
+      fi
+    done
+    find "$new/$d" -depth -type d -empty -exec rmdir {} \; 2>/dev/null || true
+  done
+  for f in $owned_files; do
+    [ -e "$new/$f" ] || continue
+    if git -C "$engine" ls-files --error-unmatch "$f" >/dev/null 2>&1; then rm -f "$new/$f"; removed="$removed $f"; fi
+  done
+
+  # 5. AGENTS.md: keep only the client rules the owner picks.
+  if [ -f "$new/AGENTS.md" ]; then
+    awk 'NR == FNR { seen[$0] = 1; next } NF && !($0 in seen) { print }' \
+      "$engine/AGENTS.md" "$new/AGENTS.md" > "$new/.agents-candidates"
+    if [ -s "$new/.agents-candidates" ]; then
+      echo "lines in the old AGENTS.md that are not in the engine AGENTS.md:"
+      awk '{ printf "  %3d  %s\n", NR, $0 }' "$new/.agents-candidates"
+      if [ "$have_keep" -eq 0 ]; then
+        printf 'keep which as client rules? (numbers, all, none) [none] '
+        read -r keep || keep=''
+      fi
+    fi
+    case $keep in all) keep=$(awk '{ printf "%d ", NR }' "$new/.agents-candidates") ;; none) keep='' ;; esac
+    for n in $keep; do
+      case $n in *[!0-9]*) die "not a line number: $n" ;; esac
+    done
+    {
+      echo '# Client rules'
+      echo
+      echo 'These rules add to the t2pr engine `AGENTS.md`. If they disagree, follow the engine.'
+      echo
+      awk -v keep=" $keep " 'index(keep, " " NR " ") { print }' "$new/.agents-candidates"
+    } > "$new/AGENTS.md"
+    rm -f "$new/.agents-candidates"
+  fi
+
+  # 6. Commit and check.
+  git -C "$new" add -A
+  git -C "$new" diff --cached --quiet ||
+    git -C "$new" commit -q -m "chore: split client data from the t2pr engine" ||
+    die "commit failed in $new (set git user.name and user.email), then rerun from step 6 by hand"
+  [ -z "$(git -C "$new" remote)" ] || die "check failed: $new still has a remote"
+  [ ! -e "$new/.git/objects/info/alternates" ] || die "check failed: $new shares objects"
+  for d in "$new"/.github/skills/*/; do
+    [ -d "$d" ] || continue
+    [ -z "$(git -C "$engine" ls-files ".github/skills/$(basename "$d")")" ] || die "check failed: $new still has t2pr skill $(basename "$d")"
+  done
+  git -C "$new" fsck --no-progress >/dev/null 2>&1 || die "check failed: git fsck in $new"
+
+  cfg_set old "$old"
+  cfg_set data "$new"
+  echo "data repo: $new (own git, no remote)"
+  echo "removed (engine has them):${removed:- none}"
+  echo "custom skills kept in the data repo:${custom:- none}"
+  echo "kept (only in the old workbench):${kept:- none}"
+  echo "next: t2pr mode new"
+}
+
+cmd_install() {
+  bin=${1:-$HOME/.local/bin}
+  mkdir -p "$bin"
+  cp "$0" "$bin/t2pr.tmp.$$" && chmod +x "$bin/t2pr.tmp.$$" && mv "$bin/t2pr.tmp.$$" "$bin/t2pr"
+  echo "installed $bin/t2pr"
+  echo "aliases:  alias kickoff='t2pr kickoff'   alias prsum='t2pr prsum'"
+  [ -n "$(cfg old)" ] || echo "then:     t2pr mode old <your current workbench path>"
+}
+
+[ "$#" -ge 1 ] || usage
+cmd=$1; shift
+case $cmd in
+  kickoff) launch start-ticket.sh "$@" ;;
+  prsum) launch pr-explain.sh "$@" ;;
+  mode) cmd_mode "$@" ;;
+  engine) cmd_engine "$@" ;;
+  copy-data) cmd_copy_data "$@" ;;
+  install) cmd_install "$@" ;;
+  -h|--help) usage ;;
+  *) usage ;;
+esac

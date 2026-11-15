@@ -5,8 +5,8 @@ description: Shapes a rough idea into a well-formed tracker ticket (Jira or GitH
 
 # Ticket workflow
 
-The kickoff prompt gives the absolute workbench checkout path. Use that root for task files,
-templates, scripts and the local repository registry.
+The kickoff prompt gives the absolute workbench checkout path: use it for task files and the
+repository registry. Templates and scripts are under its `t2pr engine:` path, if given.
 
 ## Modes
 

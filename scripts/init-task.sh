@@ -23,7 +23,8 @@ case "$title" in
 esac
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-root=$(dirname "$script_dir")
+. "$script_dir/roots.sh"
+root=$data_root
 parsed=$("$script_dir/ticket-ref.sh" "$1" "$root") || {
   echo "invalid ticket: $1" >&2
   exit 2
@@ -85,7 +86,7 @@ for template in status.yaml intake.md evidence.md decisions.md plan.md handoff.m
     -e "s/{{TITLE}}/$escaped_title/g" \
     -e "s/{{HANDOFF_SOURCE}}/$escaped_handoff_source/g" \
     -e "s/{{TRACKER_REF}}/$escaped_tracker_ref/g" \
-    "$root/templates/$template" > "$out"
+    "$engine_root/templates/$template" > "$out"
 done
 if ! grep -q '^tracker_ref:' "$tmp/repo/status.yaml"; then
   awk -v ref="$tracker_ref" '{ print } /^ticket:/ { print "tracker_ref: \"" ref "\"" }' \

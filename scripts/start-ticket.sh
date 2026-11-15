@@ -61,7 +61,8 @@ case " $valid_efforts " in
 esac
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-root=$(dirname "$script_dir")
+. "$script_dir/roots.sh"
+root=$data_root
 
 if [ "$#" -eq 0 ]; then
   exec "$script_dir/status.sh"
@@ -75,7 +76,7 @@ system_tmp_dir=$(CDPATH= cd -- /tmp && pwd -P)
 # Marks this process (it execs copilot, so $$ is the Copilot pid) as a t2pr session for
 # scripts/guard.py, and exports the same values for hooks that inherit the environment.
 mark_session() {
-  "$script_dir/session-marker.sh" "$$" kickoff "$1"
+  "$script_dir/session-marker.sh" "$$" kickoff "$1"   # also records both roots
   T2PR_SESSION=1 T2PR_SCOPE=kickoff T2PR_TASK_DIR=$1
   export T2PR_SESSION T2PR_SCOPE T2PR_TASK_DIR
 }
@@ -112,6 +113,7 @@ else
     usage
   }
   set -- -C "$root" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir"
+  [ "$engine_root" = "$root" ] || set -- "$@" --add-dir "$engine_root"
   [ -n "$repos_root_cfg" ] && [ -d "$repos_root_cfg" ] && set -- "$@" --add-dir "$repos_root_cfg"
   [ -d "$worktrees_root_cfg" ] && set -- "$@" --add-dir "$worktrees_root_cfg"
   if [ "$idea_mode" = explore ]; then
@@ -135,7 +137,7 @@ EOF
     --agent ticket-captain \
     -i "$allow_all_warning
 
-Workbench checkout: $root. $task_instruction"
+$(roots_prompt) $task_instruction"
 fi
 
 ticket=$first
@@ -193,6 +195,7 @@ fi
 }
 
 set -- -C "$repo_path" --add-dir "$root" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir"
+[ "$engine_root" = "$root" ] || set -- "$@" --add-dir "$engine_root"
 [ -n "$repos_root_cfg" ] && [ -d "$repos_root_cfg" ] && set -- "$@" --add-dir "$repos_root_cfg"
 [ -d "$worktrees_root_cfg" ] && set -- "$@" --add-dir "$worktrees_root_cfg"
 deny_list=$("$script_dir/deny-args.sh" kickoff)
@@ -212,4 +215,4 @@ exec "$copilot_bin" "$@" \
   --agent ticket-captain \
   -i "$allow_all_warning
 
-Workbench checkout: $root. Handle $ticket_label. Start with intake and stop at the next human gate."
+$(roots_prompt) Handle $ticket_label. Start with intake and stop at the next human gate."

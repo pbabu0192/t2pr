@@ -142,6 +142,36 @@ any Copilot session that was already open. Re-run `install.sh` any time to reval
 Optional: copy [`templates/copilot-instructions.example.md`](templates/copilot-instructions.example.md)
 to `~/.copilot/copilot-instructions.md` and edit it, for global rules that apply in every repo.
 
+### Engine and client data repo (optional)
+
+Use this to keep client content out of t2pr. The **old mode** runs your current workbench,
+unchanged, and stays the default. The **new mode** runs an approved t2pr commit (the engine,
+`~/.t2pr/engine`) with a separate data repo that holds only client content.
+
+```bash
+scripts/t2pr install                                # copies the command to ~/.local/bin/t2pr
+alias kickoff='t2pr kickoff'; alias prsum='t2pr prsum'
+t2pr mode old <current workbench>                   # old mode: same as before
+t2pr engine <sha> --from <t2pr repo>                # shows the commits, asks you to approve
+t2pr copy-data <current workbench> <new data repo>  # one time, see below
+t2pr mode                                           # menu; or: t2pr mode new | old
+```
+
+- `copy-data` stops if a session uses the old workbench, and pauses old-mode `kickoff` while it
+  runs. The old workbench can be a clone or a worktree. It copies every file (tracked, untracked,
+  ignored), checks the file list and checksums, and makes an independent repo with the full history
+  and no remote (`git clone --bare --no-local`). Then it removes the t2pr files and t2pr skills from
+  the copy. A skill t2pr does not have is a client custom skill: it stays in the data repo,
+  unchanged, so its own relative paths still work. You pick the client lines of the old `AGENTS.md`; the copy keeps only those. The old workbench is not
+  changed.
+- `t2pr engine <sha>` refuses while a new-mode session runs, and stops if t2pr adds a skill with
+  the name of a custom skill. It never changes the data repo.
+- A mode change affects new sessions only. Each session keeps its engine and data root
+  (`T2PR_ENGINE_ROOT`, `T2PR_DATA_ROOT`, also in its session marker), so `init-task.sh`,
+  `status.sh`, `learnings.sh`, the tracker scripts and the guard use the right folder.
+- Without `t2pr`, a checkout behaves as before: the engine and the data are the same folder.
+- The two workbenches can drift. Changes are ported only on request.
+
 ## Daily use
 
 | Command | What it does |
@@ -200,7 +230,7 @@ CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code lea
 | `epics/<EPIC>/` | Shared context a run of tickets reads | versioned |
 | `repos/<name>/` | Notes for a repo without its own `AGENTS.md` | versioned |
 | `templates/` | Per-ticket record templates | versioned |
-| `scripts/` | `start-ticket.sh`, `pr-explain.sh`, `pr-page.sh`, `install.sh`, `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh`, `discover-facts.sh`, `discover-check.sh`; tests `test-discover.sh`, `test-pr-page.sh` | versioned |
+| `scripts/` | `start-ticket.sh`, `pr-explain.sh`, `pr-page.sh`, `install.sh`, `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh`, `discover-facts.sh`, `discover-check.sh`, `t2pr` (modes, engine, copy-data), `roots.sh` (engine and data root); tests `test-discover.sh`, `test-pr-page.sh`, `test-modes.sh` | versioned |
 | `.github/ISSUE_TEMPLATE/` | Issue formats for workbench features and bugs | versioned |
 | `tasks/<TICKET>/` | shared intake, decisions, learning; one `<REPO>/` folder each with the `status.yaml` resume point + records | local, gitignored |
 | `proposals/<slug>/`, `prs/<repo>-<n>/` | Shaping runs; PR notes with no ticket | local, gitignored |

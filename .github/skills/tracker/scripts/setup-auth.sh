@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Jira (acli) login. GitHub needs no script: run `gh auth login`.
-root=$(cd "$(dirname "$0")/../../../.." && pwd)
+script_dir=$(cd "$(dirname "$0")/../../../../scripts" && pwd)
+. "$script_dir/roots.sh"
+root=$data_root
 registry_site=$(awk '
   /^tracker:/ { t = 1; next }
   t && /^[^ #]/ { exit }

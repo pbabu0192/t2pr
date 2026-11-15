@@ -13,6 +13,16 @@ domain.
 **`prsum`**: the shell alias for `scripts/pr-explain.sh`. Takes a PR link or number, an optional
 level (1 walkthrough, 2 learn) and instructions, and runs the `pr-explain` skill read-only.
 
+**Old mode / new mode**: old mode runs the old workbench, unchanged; it is the default. New mode
+runs the engine with a separate data repo. `t2pr mode` switches; only new sessions see the change.
+
+**Engine**: the t2pr code (scripts, skills, agent, templates) at one approved commit, in new mode.
+
+**Data repo**: the client content in new mode: knowledge, `INDEX.md`, `repositories.local.yaml`,
+client rules in `AGENTS.md`, client custom skills, and the local `tasks/`, `proposals/`, `prs/`.
+No t2pr files. The
+prompt calls it the workbench checkout.
+
 **Captain**: the coordinator profile (`.github/agents/ticket-captain.agent.md`) that a `kickoff`
 session loads. It runs the lifecycle end to end and decides when to delegate.
 

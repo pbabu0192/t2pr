@@ -7,7 +7,7 @@ description: Finds every viable option for a problem before any recommendation. 
 
 Lays out every viable option, from sources, before anyone recommends one. Nothing here edits code.
 The workbench root is the `Workbench checkout:` path in the prompt, else three directories above
-this skill's resolved real path.
+this skill's resolved real path. Scripts and templates are under the prompt's `t2pr engine:` path, if given.
 
 ## Why it is shaped this way
 

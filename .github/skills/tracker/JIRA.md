@@ -12,7 +12,7 @@ Prerequisites:
 - `ACLI_EMAIL` and `ACLI_TOKEN` exported in the process that runs Copilot CLI
 
 ```bash
-cd '<workbench checkout path>' && ./.github/skills/tracker/scripts/setup-auth.sh
+cd '<engine or workbench checkout path>' && ./.github/skills/tracker/scripts/setup-auth.sh
 ```
 
 The site comes from `ACLI_SITE`, else `tracker.jira.site` in `repositories.local.yaml`. The script

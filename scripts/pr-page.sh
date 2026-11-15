@@ -22,7 +22,8 @@ case $action in start|resume) ;; *) usage ;; esac
 dir=$2
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-root=$(dirname "$script_dir")
+. "$script_dir/roots.sh"
+root=$data_root
 copilot_bin=${COPILOT_BIN:-copilot}
 model=${PRSUM_MODEL:-claude-opus-5.5}
 effort=${PRSUM_EFFORT:-medium}
@@ -64,11 +65,12 @@ else
   mode=answer
 fi
 
-prompt="Workbench checkout: $root. Read $root/.github/skills/pr-explain/BUILDER.md and follow it.
+prompt="$(roots_prompt) Read $engine_root/.github/skills/pr-explain/BUILDER.md and follow it.
 Page folder: $dir. PR: $repo#$number. Mode: $mode.${moved:+ $moved}"
 
 system_tmp_dir=$(CDPATH= cd -- /tmp && pwd -P)
 set -- -C "$root" --add-dir "$dir" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir"
+[ "$engine_root" = "$root" ] || set -- "$@" --add-dir "$engine_root"
 deny_list=$("$script_dir/deny-args.sh" prsum)
 while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
 $deny_list

@@ -94,6 +94,7 @@ esac
 echo "  2. add these aliases to your shell profile:"
 echo "       alias kickoff='$root/scripts/start-ticket.sh'"
 echo "       alias prsum='$root/scripts/pr-explain.sh'"
+echo "     or, for the engine + client data repo modes: $root/scripts/t2pr install (see README)"
 echo "     and, to use /pr-explain in any Copilot session, link the skill once:"
 echo "       mkdir -p ~/.agents/skills && ln -sfn '$root/.github/skills/pr-explain' ~/.agents/skills/pr-explain"
 echo "  3. set up tracker access from the workbench checkout:"
