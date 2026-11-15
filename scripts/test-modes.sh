@@ -68,16 +68,19 @@ refuse "engine: no approval, no change" "not approved" sh -c "printf 'n\n' | '$t
 
 # copy-data
 refuse "copy-data: target must not exist" "already exists" "$t2pr" copy-data "$old" "$tmp"
-mkdir -p "$T2PR_STATE_DIR" && echo "$$ $old" > "$T2PR_STATE_DIR/copy.lock"
+mkdir -p "$T2PR_STATE_DIR/copy.lock.d" && echo "$$" > "$T2PR_STATE_DIR/copy.lock.d/pid" && echo "$old" > "$T2PR_STATE_DIR/copy.lock.d/note"
 "$t2pr" mode old "$old" >/dev/null
 refuse "kickoff: old mode waits while a copy runs" "old-mode sessions wait" "$t2pr" kickoff
 refuse "copy-data: one copy at a time" "another copy-data" "$t2pr" copy-data "$old" "$tmp/data"
-rm -f "$T2PR_STATE_DIR/copy.lock"
+rm -rf "$T2PR_STATE_DIR/copy.lock.d"
+refuse "copy-data: data repo inside the old workbench refused" "outside the old workbench" "$t2pr" copy-data "$old" "$old/client-data"
+[ ! -e "$old/client-data" ] && ok "copy-data: nested target writes nothing" || bad "copy-data: nested target writes nothing"
+refuse "copy-data: a subfolder of a checkout is refused" "top folder" "$t2pr" copy-data "$old/knowledge" "$tmp/data-sub"
 
 data=$tmp/data
 out=$("$t2pr" copy-data --keep 1 "$old" "$data" 2>&1) && ok "copy-data: runs" || { bad "copy-data: runs"; printf '%s\n' "$out" >&2; }
 [ "$old_before" = "$(cd "$old" && find . -type f | LC_ALL=C sort | xargs cksum)" ] && ok "copy-data: old workbench unchanged" || bad "copy-data: old workbench unchanged"
-[ ! -f "$T2PR_STATE_DIR/copy.lock" ] && ok "copy-data: lock released" || bad "copy-data: lock released"
+[ ! -e "$T2PR_STATE_DIR/copy.lock.d" ] && ok "copy-data: lock released" || bad "copy-data: lock released"
 [ -z "$(git -C "$data" remote)" ] && ok "data: no remote" || bad "data: no remote"
 [ "$(git -C "$data" rev-list --count HEAD)" -eq 3 ] && ok "data: history copied + split commit" || bad "data: history copied + split commit"
 [ ! -e "$data/.github/skills" ] && ok "data: no skills" || bad "data: no skills"
@@ -96,6 +99,25 @@ grep -qx 'Run ./gradlew check before handoff.' "$data/AGENTS.md" && ! grep -q 'C
   ok "engine: custom skill moved in and excluded" || bad "engine: custom skill moved in and excluded"
 [ -z "$(git -C "$engine" status --porcelain)" ] && ok "engine: git sees no change" || bad "engine: git sees no change"
 grep -qx "data=$data" "$T2PR_CONFIG_DIR/mode" && ok "copy-data: records the data repo" || bad "copy-data: records the data repo"
+
+# copy-data from a git worktree (the old workbench can be one)
+git -C "$old" worktree add -q -b client-wt "$tmp/old-wt"
+echo 'worktree-only page' > "$tmp/old-wt/knowledge/wt-page.md"
+git -C "$tmp/old-wt" add -A && git -C "$tmp/old-wt" commit -qm 'wt page'
+echo 'wt untracked' > "$tmp/old-wt/wt-notes.txt"
+wt_engine_skills=$(cat "$engine/.git/info/exclude")
+cp "$T2PR_CONFIG_DIR/mode" "$tmp/mode.saved"
+out=$("$t2pr" copy-data --keep none "$tmp/old-wt" "$tmp/data-wt" 2>&1) && ok "copy-data: worktree source runs" || { bad "copy-data: worktree source runs"; printf '%s\n' "$out" >&2; }
+[ -d "$tmp/data-wt/.git" ] && [ "$(git -C "$tmp/data-wt" rev-parse --abbrev-ref HEAD)" = client-wt ] &&
+  [ -f "$tmp/data-wt/knowledge/wt-page.md" ] && [ -f "$tmp/data-wt/wt-notes.txt" ] &&
+  git -C "$tmp/data-wt" rev-parse -q --verify refs/heads/main >/dev/null &&
+  ok "data from worktree: own .git, same branch, all branches, worktree files" || bad "data from worktree: own .git, same branch, all branches, worktree files"
+[ -z "$(git -C "$tmp/data-wt" remote)" ] && [ ! -e "$tmp/data-wt/.git/objects/info/alternates" ] &&
+  [ -z "$(git -C "$tmp/data-wt" status --porcelain)" ] &&
+  ok "data from worktree: no remote, own objects, clean after split commit" || bad "data from worktree: no remote, own objects, clean"
+[ "$wt_engine_skills" = "$(cat "$engine/.git/info/exclude")" ] || bad "copy-data: second copy must not add custom skills twice"
+rm -rf "$tmp/data-wt"
+cp "$tmp/mode.saved" "$T2PR_CONFIG_DIR/mode"
 
 # mode
 "$t2pr" mode new >/dev/null && grep -qx 'mode=new' "$T2PR_CONFIG_DIR/mode" && ok "mode new" || bad "mode new"
@@ -138,8 +160,17 @@ out=$("$root/scripts/learnings.sh" kafka 2>&1)
 out=$(T2PR_DATA_ROOT=$data "$engine/scripts/status.sh" 2>&1) || true
 has "$out" 'PROJ-4' && ok "status: lists data-root tasks" || bad "status: lists data-root tasks"
 
-# engine update
+# engine lock: a launch waits for an update; an update waits for a launch
 sleep 30 & sleeper=$!
+mkdir -p "$T2PR_STATE_DIR/engine.lock.d" && echo "$sleeper" > "$T2PR_STATE_DIR/engine.lock.d/pid"
+refuse "engine update: refused while a launch holds the lock" "a session is starting" "$t2pr" engine "$sha1" --yes
+"$t2pr" mode new >/dev/null
+refuse "kickoff new: refused while an update holds the lock" "an engine update runs" env T2PR_LOCK_WAIT=0 COPILOT_BIN=echo "$t2pr" kickoff PROJ-5 svc
+echo 99999999 > "$T2PR_STATE_DIR/engine.lock.d/pid"
+out=$(COPILOT_BIN=echo "$t2pr" kickoff PROJ-5 svc 2>&1) && [ ! -e "$T2PR_STATE_DIR/engine.lock.d" ] &&
+  ok "engine lock: a stale lock is removed" || bad "engine lock: a stale lock is removed ($out)"
+
+# engine update
 printf 'T2PR_SESSION=1\nT2PR_SCOPE=kickoff\nT2PR_TASK_DIR=x\nT2PR_ENGINE_ROOT=%s\n' "$engine" > "$T2PR_STATE_DIR/sessions/$sleeper"
 refuse "engine update: refused while a session runs" "sessions run on this engine" "$t2pr" engine "$sha1" --yes
 kill "$sleeper" 2>/dev/null; wait "$sleeper" 2>/dev/null || true

@@ -25,7 +25,6 @@ die() { echo "t2pr: $*" >&2; exit 1; }
 config_dir=${T2PR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/t2pr}
 config=$config_dir/mode
 state=${T2PR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/t2pr}
-lock=$state/copy.lock
 skills_header='# t2pr custom skills: never committed, never changed by `t2pr engine`'
 
 cfg() { sed -n "s/^$1=//p" "$config" 2>/dev/null | head -n 1; }
@@ -52,12 +51,28 @@ live_sessions() { # <key> <value>
   done
 }
 
-lock_active() { # prints the locked folder when a copy runs
-  [ -f "$lock" ] || return 1
-  lpid=$(cut -d' ' -f1 "$lock")
-  if kill -0 "$lpid" 2>/dev/null; then cut -d' ' -f2- "$lock"; return 0; fi
-  rm -f "$lock"
-  return 1
+# Atomic locks (mkdir). A lock whose process is gone is removed.
+#   engine: held by `t2pr engine` from the session check to the checkout, and by a new-mode
+#           launch while it writes its session marker, so no session can start mid-update.
+#   copy:   held by copy-data; old-mode launches of that workbench wait.
+lock_take() { # <name> [seconds to wait] [note]
+  ld=$state/$1.lock.d
+  mkdir -p "$state"
+  waited=0
+  while ! mkdir "$ld" 2>/dev/null; do
+    lp=$(cat "$ld/pid" 2>/dev/null || true)
+    if [ -n "$lp" ] && ! kill -0 "$lp" 2>/dev/null; then rm -rf "$ld"; continue; fi
+    [ "$waited" -lt "${2:-0}" ] || return 1
+    sleep 1; waited=$((waited + 1))
+  done
+  echo "$$" > "$ld/pid"
+  printf '%s\n' "${3:-}" > "$ld/note"
+}
+lock_drop() { rm -rf "$state/$1.lock.d"; }
+lock_note() { # <name>: prints the note of a live lock
+  ld=$state/$1.lock.d
+  lp=$(cat "$ld/pid" 2>/dev/null || true)
+  [ -n "$lp" ] && kill -0 "$lp" 2>/dev/null && cat "$ld/note"
 }
 
 launch() { # <launcher script name> [args]
@@ -68,7 +83,7 @@ launch() { # <launcher script name> [args]
       old=$(cfg old)
       [ -n "$old" ] || die "no old workbench set; run: t2pr mode old <workbench path>"
       [ -x "$old/scripts/$launcher" ] || die "not found: $old/scripts/$launcher"
-      if locked=$(lock_active) && [ "$locked" = "$old" ]; then
+      if [ "$(lock_note copy || true)" = "$old" ]; then
         die "copy-data is copying $old; old-mode sessions wait until it ends"
       fi
       exec env -u T2PR_ENGINE_ROOT -u T2PR_DATA_ROOT "$old/scripts/$launcher" "$@"
@@ -79,6 +94,16 @@ launch() { # <launcher script name> [args]
       [ -d "$data" ] || die "no data repo at '$data'; run: t2pr copy-data <old> <new>"
       T2PR_ENGINE_ROOT=$engine T2PR_DATA_ROOT=$data
       export T2PR_ENGINE_ROOT T2PR_DATA_ROOT
+      # The launcher execs Copilot, so this pid is the session pid. Its marker exists before
+      # the lock is released; `t2pr engine` then sees the session and refuses.
+      lock_take engine "${T2PR_LOCK_WAIT:-10}" || die "an engine update runs; try again when it ends"
+      trap 'lock_drop engine' EXIT
+      scope=kickoff; [ "$launcher" = pr-explain.sh ] && scope=prsum
+      mkdir -p "$state/sessions"
+      printf 'T2PR_SESSION=1\nT2PR_SCOPE=%s\nT2PR_TASK_DIR=\nT2PR_ENGINE_ROOT=%s\nT2PR_DATA_ROOT=%s\n' \
+        "$scope" "$engine" "$data" > "$state/sessions/$$"
+      lock_drop engine
+      trap - EXIT
       exec "$engine/scripts/$launcher" "$@"
       ;;
     *) die "unknown mode '$mode' in $config" ;;
@@ -154,6 +179,8 @@ cmd_engine() {
     mkdir -p "$(dirname "$dir")"
     git clone -q --no-checkout "$from" "$dir"
   else
+    lock_take engine 0 || die "a session is starting or another update runs; try again"
+    trap 'lock_drop engine' EXIT
     busy=$(live_sessions T2PR_ENGINE_ROOT "$(abs "$dir")")
     [ -z "$busy" ] || die "sessions run on this engine; stop them or wait:
 $busy"
@@ -181,16 +208,18 @@ $(git -C "$dir" status --short)"
     case $ok in y|Y|yes) ;; *) die "not approved; nothing changed" ;; esac
   fi
   git -C "$dir" -c advice.detachedHead=false checkout -q --detach "$full"
+  lock_drop engine
+  trap - EXIT
   cfg_set engine "$dir"
   cfg_set engine_sha "$full"
   [ -z "$from" ] || cfg_set source "$from"
   echo "engine at $(git -C "$dir" rev-parse --short HEAD); custom skills kept: $(custom_skills "$dir" | tr '\n' ' ')"
 }
 
-# File list with checksums, for comparing two trees.
+# File list with checksums, for comparing two trees (the top-level .git is compared by git).
 tree_sums() {
-  (cd "$1" && find . -type f -exec cksum {} + | awk '{ c = $1 " " $2; $1 = ""; $2 = ""; sub(/^  /, ""); print $0 "\t" c }' | LC_ALL=C sort
-   find . -type l | LC_ALL=C sort | sed 's/$/\tlink/')
+  (cd "$1" && find . -path ./.git -prune -o -type f -exec cksum {} + | awk '{ c = $1 " " $2; $1 = ""; $2 = ""; sub(/^  /, ""); print $0 "\t" c }' | LC_ALL=C sort
+   find . -path ./.git -prune -o -type l -print | LC_ALL=C sort | sed 's/$/\tlink/')
 }
 
 # t2pr-owned paths in a workbench. A file there that the engine tracks is removed from the
@@ -214,7 +243,14 @@ cmd_copy_data() {
   [ ! -e "$new" ] || die "already exists: $new"
   [ -d "$(dirname "$new")" ] || die "parent folder does not exist: $(dirname "$new")"
   new=$(abs "$(dirname "$new")")/$(basename "$new")
-  [ -d "$old/.git" ] || die "$old/.git must be a folder (a full clone, not a worktree)"
+  old_p=$(CDPATH= cd -- "$old" && pwd -P)
+  new_p=$(CDPATH= cd -- "$(dirname "$new")" && pwd -P)/$(basename "$new")
+  case $new_p/ in "$old_p"/*) die "the data repo must be outside the old workbench: $new" ;; esac
+  # The old workbench can be a full clone or a git worktree.
+  top=$(git -C "$old" rev-parse --show-toplevel 2>/dev/null) || die "not a git checkout: $old"
+  [ "$(CDPATH= cd -- "$top" && pwd -P)" = "$old_p" ] || die "give the top folder of the checkout: $top"
+  common=$(CDPATH= cd -- "$old" && CDPATH= cd -- "$(git rev-parse --git-common-dir)" && pwd -P)
+  head_ref=$(git -C "$old" symbolic-ref -q HEAD || git -C "$old" rev-parse HEAD)
   engine=$(cfg engine)
   [ -d "$engine/.git" ] || die "install the engine first: t2pr engine <sha> --from <repo>"
 
@@ -223,25 +259,26 @@ cmd_copy_data() {
   busy2=$(live_sessions T2PR_DATA_ROOT "$old")
   [ -z "$busy$busy2" ] || die "sessions use $old; stop them first:
 $busy$busy2"
-  mkdir -p "$state"
-  if locked=$(lock_active); then die "another copy-data runs on $locked"; fi
-  echo "$$ $old" > "$lock"
-  trap 'rm -f "$lock"' EXIT
-  trap 'rm -f "$lock"; exit 130' INT TERM
+  lock_take copy 0 "$old" || die "another copy-data runs on $(lock_note copy || true)"
+  trap 'lock_drop copy' EXIT
+  trap 'lock_drop copy; exit 130' INT TERM
   echo "old-mode sessions are paused until the copy ends"
 
-  # 2. Copy everything: tracked, untracked, ignored, .git.
-  cp -PRp "$old" "$new"
-  [ "$(tree_sums "$old")" = "$(tree_sums "$new")" ] || die "copy check failed: $new differs from $old (left in place for a look)"
+  # 2. Copy every file (tracked, untracked, ignored), then make an independent git repo with
+  #    the full history: all branches and tags, own objects, no remote, no worktree links.
+  mkdir "$new"
+  (cd "$old" && find . -mindepth 1 -maxdepth 1 ! -name .git -exec cp -PRp {} "$new/" \;)
+  [ "$(tree_sums "$old")" = "$(tree_sums "$new")" ] || die "copy check failed: $new differs from $old (old workbench not changed; $new left for a look)"
   echo "copied: $(tree_sums "$new" | wc -l | tr -d ' ') files, list and checksums match"
-
-  # Own git: no remote, no shared objects, no worktrees of the old clone.
+  git clone -q --bare --no-local "$common" "$new/.git"
+  git -C "$new" config core.bare false
   for r in $(git -C "$new" remote); do git -C "$new" remote remove "$r"; done
-  if [ -s "$new/.git/objects/info/alternates" ]; then
-    git -C "$new" repack -a -d -q
-    rm -f "$new/.git/objects/info/alternates"
-  fi
-  rm -rf "$new/.git/worktrees"
+  case $head_ref in
+    refs/*) git -C "$new" symbolic-ref HEAD "$head_ref" ;;
+    *) git -C "$new" update-ref --no-deref HEAD "$head_ref" ;;
+  esac
+  git -C "$new" reset -q   # index from HEAD; the copied files stay as they are
+  echo "git: $(git -C "$new" rev-list --count HEAD) commits on $(git -C "$new" rev-parse --abbrev-ref HEAD); not copied: stash, reflog, local git config, hooks"
 
   # 3. Skills: engine-owned names are removed; the others are client custom skills and move
   #    into the engine, excluded from its git.
@@ -252,8 +289,12 @@ $busy$busy2"
       name=$(basename "$d")
       if [ -n "$(git -C "$engine" ls-files ".github/skills/$name")" ]; then
         removed="$removed .github/skills/$name"
+      elif [ -e "$engine/.github/skills/$name" ]; then
+        # Already moved by an earlier copy: fine if identical, else stop.
+        diff -r "$d" "$engine/.github/skills/$name" >/dev/null 2>&1 ||
+          die "the engine already has a different .github/skills/$name"
+        removed="$removed .github/skills/$name"
       else
-        [ ! -e "$engine/.github/skills/$name" ] || die "the engine already has .github/skills/$name"
         moved="$moved $name"
       fi
     done

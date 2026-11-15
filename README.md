@@ -158,8 +158,9 @@ t2pr mode                                           # menu; or: t2pr mode new | 
 ```
 
 - `copy-data` stops if a session uses the old workbench, and pauses old-mode `kickoff` while it
-  runs. It copies everything (tracked, untracked, ignored, `.git`), checks the file list and
-  checksums, then removes the remote, the t2pr files and the skills from the copy. A skill t2pr
+  runs. The old workbench can be a clone or a worktree. It copies every file (tracked, untracked,
+  ignored), checks the file list and checksums, and makes an independent repo with the full history
+  and no remote (`git clone --bare --no-local`). Then it removes the t2pr files and skills from the copy. A skill t2pr
   does not have is a client custom skill: it moves into the engine, outside the engine's git. You
   pick the client lines of the old `AGENTS.md`; the copy keeps only those. The old workbench is not
   changed.
