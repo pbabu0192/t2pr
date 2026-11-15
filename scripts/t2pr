@@ -43,7 +43,15 @@ usage_options() {
 EOF
 }
 
-die() { echo "❌ t2pr: $*" >&2; exit 1; }
+die() { step_end; echo "❌ t2pr: $*" >&2; exit 1; }
+
+# Progress: on a terminal a running step shows "⏳ …" and its result line replaces it.
+is_tty=0
+[ -t 1 ] && is_tty=1
+step() { [ "$is_tty" -eq 0 ] || printf '  ⏳ %s…' "$1"; }
+step_end() { [ "$is_tty" -eq 0 ] || printf '\r\033[K'; }
+ok_line() { step_end; echo "  ✅ $1"; }
+warn_line() { step_end; echo "  ⚠️  $1"; }
 
 # Output style: a title line, indented ✅/⚠️/❌ lines, short paths, a numbered 👉 Next.
 next_steps() { # <step>...
@@ -77,7 +85,8 @@ live_sessions() { # <key> <value>
     case $pid in ''|*[!0-9]*) continue ;; esac
     kill -0 "$pid" 2>/dev/null || continue
     [ "$(marker_get "$f" "$1")" = "$2" ] || continue
-    echo "  pid $pid $(marker_get "$f" T2PR_SCOPE) $(marker_get "$f" T2PR_TASK_DIR)"
+    t=$(marker_get "$f" T2PR_TASK_DIR)
+    echo "   • pid $pid ($(marker_get "$f" T2PR_SCOPE))${t:+ $(short_path "$t")}"
   done
 }
 
@@ -212,7 +221,10 @@ cmd_update() {
   dir=$(cfg engine)
   [ -d "$dir/.git" ] || die "no engine; run: t2pr engine <vX.Y.Z> --from <repo>"
   from=$(cfg source)
-  [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+  step "checking for new releases"
+  [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' 2>/dev/null ||
+    die "could not fetch new releases from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
+  step_end
   latest=$(git -C "$dir" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
   [ -n "$latest" ] || die "no release yet (no vX.Y.Z tag)"
   if [ "$(git -C "$dir" rev-parse "refs/tags/$latest^{commit}")" = "$(git -C "$dir" rev-parse HEAD)" ]; then
@@ -264,8 +276,10 @@ cmd_engine() {
     [ -n "$from" ] || die "no t2pr source known; run t2pr install from your t2pr clone, or add --from <git url>"
     [ ! -e "$dir" ] || die "$dir exists but is not a git checkout"
     mkdir -p "$(dirname "$dir")"
+    step "downloading t2pr"
     git clone -q --no-checkout "$from" "$dir" 2>/dev/null ||
       die "could not download t2pr from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
+    step_end
     # A first install that stops (not approved, unknown version) leaves nothing behind.
     trap 'rm -rf "$dir"' EXIT
   else
@@ -276,8 +290,10 @@ cmd_engine() {
 $busy"
     [ -z "$(git -C "$dir" status --porcelain)" ] || die "the engine has local changes; it must stay at an approved commit:
 $(git -C "$dir" status --short)"
+    step "checking for new releases"
     [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' 2>/dev/null ||
       die "could not fetch new releases from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
+    step_end
   fi
   dir=$(abs "$dir")
   if [ -z "$sha" ]; then
@@ -370,23 +386,56 @@ cmd_copy_data() {
   engine=$(cfg engine)
   [ -d "$engine/.git" ] || die "install the engine first: t2pr engine <sha> --from <repo>"
 
-  # 1. Pause old-workbench writes: no live session on it, and old-mode launch locked.
-  busy=$(ps -axo pid=,args= 2>/dev/null | grep -i copilot | grep -F -- "$old" | grep -v grep || true)
-  busy2=$(live_sessions T2PR_DATA_ROOT "$old")
-  [ -z "$busy$busy2" ] || die "sessions use $old; stop them first:
-$busy$busy2"
+  # 1. Running sessions on the old workbench keep working there (a warning, not a stop);
+  #    new old-mode sessions wait until the copy ends. One short line per session.
+  running=$(ps -axo pid=,args= 2>/dev/null | grep -i copilot | grep -F -- "$old" | grep -v -e grep -e 't2pr copy-data' |
+    awk '{ repo = ""; t = ""
+           for (i = 2; i <= NF; i++) { if ($i == "-C") repo = $(i + 1); if ($i == "Handle") t = $(i + 1) }
+           sub(/.*\//, "", repo); sub(/[.,]$/, "", t)
+           printf "pid %s in %s%s\n", $1, (repo == "" ? "?" : repo), (t == "" ? "" : " (" t ")") }' || true)
   lock_take copy 0 "$old" || die "another copy-data runs on $(lock_note copy || true)"
-  trap 'lock_drop copy' EXIT
-  trap 'lock_drop copy; exit 130' INT TERM
+  sums=$state/copy-sums.$$
+  trap 'lock_drop copy; rm -f "$sums".*' EXIT
+  trap 'lock_drop copy; rm -f "$sums".*; exit 130' INT TERM
   echo "📦 t2pr copy-data"
-  echo "  🔒 old-mode sessions paused"
+  echo "   from  $(short_path "$old")"
+  echo "   to    $(short_path "$new")"
+  if [ -n "$running" ]; then
+    echo
+    nrun=$(printf '%s\n' "$running" | grep -c .)
+    if [ "$nrun" -eq 1 ]; then echo "⚠️  1 running session uses the old workbench; it keeps working there:"
+    else echo "⚠️  $nrun running sessions use the old workbench; they keep working there:"; fi
+    printf '%s\n' "$running" | sed 's/^/   • /'
+  fi
+  echo
 
   # 2. Copy every file (tracked, untracked, ignored), then make an independent git repo with
   #    the full history: all branches and tags, own objects, no remote, no worktree links.
+  step "1/6 copying files"
   mkdir "$new"
   (cd "$old" && find . -mindepth 1 -maxdepth 1 ! -name .git -exec cp -PRp {} "$new/" \;)
-  [ "$(tree_sums "$old")" = "$(tree_sums "$new")" ] || die "copy check failed: $new differs from $old (old workbench not changed; $new left for a look)"
-  echo "  ✅ copied $(tree_sums "$new" | wc -l | tr -d ' ') files; list and checksums match"
+  # A running session can change a file during the copy: copy the changed files again, once.
+  tree_sums "$old" > "$sums.a"; tree_sums "$new" > "$sums.b"
+  if cmp -s "$sums.a" "$sums.b"; then
+    ok_line "1/6 files copied: $(grep -c . "$sums.b"), checksums match"
+  else
+    comm -3 "$sums.a" "$sums.b" | sed 's/^\t//' | cut -f1 | LC_ALL=C sort -u > "$sums.c"
+    while IFS= read -r f; do
+      if [ -e "$old/$f" ] || [ -L "$old/$f" ]; then
+        mkdir -p "$(dirname "$new/$f")" && rm -f "$new/$f" && cp -PRp "$old/$f" "$new/$f"
+      else
+        rm -f "$new/$f"
+      fi
+    done < "$sums.c"
+    tree_sums "$old" > "$sums.a"; tree_sums "$new" > "$sums.b"
+    if cmp -s "$sums.a" "$sums.b"; then
+      ok_line "1/6 files copied: $(grep -c . "$sums.b"); $(grep -c . "$sums.c") changed during the copy and were copied again"
+    else
+      warn_line "1/6 files copied: $(grep -c . "$sums.b"); these kept changing (a running session writes them):"
+      comm -3 "$sums.a" "$sums.b" | sed 's/^\t//' | cut -f1 | LC_ALL=C sort -u | head -n 5 | sed 's#^\./#     • #'
+    fi
+  fi
+  step "2/6 copying git history"
   git clone -q --bare --no-local "$common" "$new/.git"
   git -C "$new" config core.bare false
   for r in $(git -C "$new" remote); do git -C "$new" remote remove "$r"; done
@@ -395,8 +444,8 @@ $busy$busy2"
     *) git -C "$new" update-ref --no-deref HEAD "$head_ref" ;;
   esac
   git -C "$new" reset -q   # index from HEAD; the copied files stay as they are
-  echo "  ✅ git: $(git -C "$new" rev-list --count HEAD) commits on $(git -C "$new" rev-parse --abbrev-ref HEAD), own history, no remote"
-  echo "     ℹ️  not copied: stash, reflog, local git config, hooks"
+  ok_line "2/6 git history: $(git -C "$new" rev-list --count HEAD) commits on $(git -C "$new" rev-parse --abbrev-ref HEAD), no remote"
+  step "3/6 removing t2pr files"
 
   # 3. Skills: a skill the engine has is removed; a client custom skill stays in the data repo
   #    unchanged, so its own relative paths still find the data repo.
@@ -432,6 +481,13 @@ $busy$busy2"
     [ -e "$new/$f" ] || continue
     if git -C "$engine" ls-files --error-unmatch "$f" >/dev/null 2>&1; then rm -f "$new/$f"; removed="$removed $f"; fi
   done
+  counts=$(printf '%s\n' $removed | awk '
+    /^\.github\/skills\// { s++; next } /^\.github\/agents\// { a++; next }
+    /^scripts\// { c++; next } /^templates\// { t++; next } NF { o++ }
+    function n(k, w) { return k " " w (k == 1 ? "" : "s") }
+    END { printf "%s, %s, %s, %s, %d other", n(s+0, "skill"), n(a+0, "agent"), n(c+0, "script"), n(t+0, "template"), o }')
+  ok_line "3/6 t2pr files removed: $counts"
+  ok_line "4/6 custom skills kept: $(printf '%s\n' $custom | paste -sd, - | sed 's/,/, /g; s/^$/none/')"
 
   # 5. AGENTS.md: keep only the client rules the owner picks.
   if [ -f "$new/AGENTS.md" ]; then
@@ -439,7 +495,7 @@ $busy$busy2"
       "$engine/AGENTS.md" "$new/AGENTS.md" > "$new/.agents-candidates"
     if [ -s "$new/.agents-candidates" ]; then
       echo
-      echo "📝 Client rules: lines in the old AGENTS.md that t2pr does not have:"
+      echo "📝 5/6 Client rules: lines in the old AGENTS.md that t2pr does not have:"
       awk '{ printf "  %2d  %s\n", NR, $0 }' "$new/.agents-candidates"
       if [ "$have_keep" -eq 0 ]; then
         printf '❓ Keep which? (numbers, all, none) [none] '
@@ -458,10 +514,11 @@ $busy$busy2"
       awk -v keep=" $keep " 'index(keep, " " NR " ") { print }' "$new/.agents-candidates"
     } > "$new/AGENTS.md"
     rm -f "$new/.agents-candidates"
-    echo "  ✅ AGENTS.md: $(printf '%s\n' $keep | grep -c . || true) client rules"
+    ok_line "5/6 AGENTS.md: $(printf '%s\n' $keep | grep -c . || true) client rules"
   fi
 
   # 6. Commit and check.
+  step "6/6 committing and checking"
   git -C "$new" add -A
   git -C "$new" diff --cached --quiet ||
     git -C "$new" commit -q -m "chore: split client data from the t2pr engine" ||
@@ -473,6 +530,7 @@ $busy$busy2"
     [ -z "$(git -C "$engine" ls-files ".github/skills/$(basename "$d")")" ] || die "check failed: $new still has t2pr skill $(basename "$d")"
   done
   git -C "$new" fsck --no-progress >/dev/null 2>&1 || die "check failed: git fsck in $new"
+  ok_line "6/6 committed and checked (git fsck)"
 
   cfg_set old "$old"
   cfg_set data "$new"
@@ -480,18 +538,12 @@ $busy$busy2"
   log=$state/copy-data-$(date +%Y%m%d-%H%M%S).log
   { echo "old: $old"; echo "data: $new"; echo "removed:"; printf '  %s\n' $removed
     echo "custom skills kept:"; printf '  %s\n' $custom; echo "client files kept in t2pr folders:"; printf '  %s\n' $kept; } > "$log"
-  counts=$(printf '%s\n' $removed | awk '
-    /^\.github\/skills\// { s++; next } /^\.github\/agents\// { a++; next }
-    /^scripts\// { c++; next } /^templates\// { t++; next } NF { o++ }
-    function n(k, w) { return k " " w (k == 1 ? "" : "s") }
-    END { printf "%s, %s, %s, %s, %d other", n(s+0, "skill"), n(a+0, "agent"), n(c+0, "script"), n(t+0, "template"), o }')
   echo
-  echo "  ✅ data repo: $(short_path "$new")"
-  echo "  🧹 removed t2pr files: $counts"
-  echo "     📄 full list: $(short_path "$log")"
-  echo "  🧩 custom skills kept: $(printf '%s\n' $custom | paste -sd, - | sed 's/,/, /g' | sed 's/^$/none/')"
-  [ -z "$kept" ] || echo "  📁 client files kept in t2pr folders: $(printf '%s\n' $kept | wc -l | tr -d ' ') (see the list)"
-  echo "  🔓 old-mode sessions resumed"
+  echo "🎉 Data repo ready: $(short_path "$new")"
+  echo "   📄 list of removed files: $(short_path "$log")"
+  [ -z "$kept" ] || echo "   📁 $(printf '%s\n' $kept | wc -l | tr -d ' ') client files kept in t2pr folders (in the list)"
+  echo "   ℹ️  not copied: git stash, reflog, local git config, hooks"
+  [ -z "$running" ] || echo "   ℹ️  running sessions keep writing to the old workbench: finish those tickets in old mode"
   next_steps "t2pr mode new"
 }
 

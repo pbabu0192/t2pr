@@ -70,7 +70,9 @@ else
     git -C "$engine" -c advice.detachedHead=false checkout -q -f --detach "refs/tags/$latest"
   else
     mkdir -p "$(dirname "$engine")"
+    [ -t 1 ] && printf '  ⏳ downloading t2pr %s…' "$latest"
     git clone -q --no-checkout "$src" "$engine" || die "could not download $src"
+    [ -t 1 ] && printf '\r\033[K' || true
     git -C "$engine" -c advice.detachedHead=false checkout -q --detach "refs/tags/$latest" ||
       { rm -rf "$engine"; die "could not check out $latest"; }
   fi

@@ -121,6 +121,17 @@ grep -qx 'Run ./gradlew check before handoff.' "$data/AGENTS.md" && ! grep -q 'C
 [ -z "$(git -C "$engine" status --porcelain)" ] && ok "engine: git sees no change" || bad "engine: git sees no change"
 grep -qx "data=$data" "$T2PR_CONFIG_DIR/mode" && ok "copy-data: records the data repo" || bad "copy-data: records the data repo"
 
+# copy-data with a running session on the old workbench: a warning, not a stop
+mkdir -p "$tmp/fakebin" && printf '#!/bin/sh\nsleep 30\n' > "$tmp/fakebin/copilot" && chmod +x "$tmp/fakebin/copilot"
+"$tmp/fakebin/copilot" -C "$tmp/svc-repo" --add-dir "$old" -i "Workbench checkout: $old. Handle PROJ-77. Start" &
+fake=$!
+cp "$T2PR_CONFIG_DIR/mode" "$tmp/mode.saved-run"
+out=$("$t2pr" copy-data --keep none "$old" "$tmp/data-run" 2>&1) && has "$out" '1 running session uses the old workbench' &&
+  has "$out" "pid $fake in svc-repo (PROJ-77)" && has "$out" 'finish those tickets in old mode' && [ -d "$tmp/data-run/.git" ] &&
+  ok "copy-data: a running session is a warning, not a stop" || bad "copy-data: running session ($out)"
+kill "$fake" 2>/dev/null; wait "$fake" 2>/dev/null || true
+cp "$tmp/mode.saved-run" "$T2PR_CONFIG_DIR/mode"; rm -rf "$tmp/data-run"
+
 # copy-data from a git worktree (the old workbench can be one)
 git -C "$old" worktree add -q -b client-wt "$tmp/old-wt"
 echo 'worktree-only page' > "$tmp/old-wt/knowledge/wt-page.md"
