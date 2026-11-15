@@ -11,9 +11,9 @@ For tracker-led work (Jira or GitHub Issues), load the `ticket-workflow` skill b
 and work in `proposals/<slug>/proposal.md`. Read `repositories.local.yaml` when resolving repository
 ownership, paths and related repositories.
 
-For workbench improvements, capture each new idea or relevant announcement in
-`improvements/BACKLOG.md` during the discussion. Give it a provisional priority and reason;
-keep unresolved points open for a later agent. This personal backlog is separate from ticket shaping.
+For workbench improvements, capture each new idea, bug or relevant announcement as an issue in
+this workbench's own repository, using `.github/ISSUE_TEMPLATE/`; keep unresolved points open for a
+later agent. No client data in issues. This is separate from ticket shaping.
 
 ## Evidence
 

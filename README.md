@@ -193,7 +193,7 @@ was read. Read-only: no code leaves the machine.
 | `repos/<name>/` | Notes for a repo without its own `AGENTS.md` | versioned |
 | `templates/` | Per-ticket record templates | versioned |
 | `scripts/` | `start-ticket.sh`, `pr-explain.sh`, `install.sh`, `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh` | versioned |
-| `improvements/BACKLOG.md` | Prioritised workbench ideas | versioned |
+| `.github/ISSUE_TEMPLATE/` | Issue formats for workbench features and bugs | versioned |
 | `tasks/<TICKET>/` | shared intake, decisions, learning; one `<REPO>/` folder each with the `status.yaml` resume point + records | local, gitignored |
 | `proposals/<slug>/`, `prs/<repo>-<n>/` | Shaping runs; PR notes with no ticket | local, gitignored |
 | `verify-change/`, `repositories.local.yaml` | Verifier output; your registry | local, gitignored |
