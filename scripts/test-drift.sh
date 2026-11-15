@@ -24,9 +24,11 @@ rm "$tmp/repos/svc-a/src/application.yml.bak"
 printf 'class Client {\n  void send() {}\n  int timeoutMs = 3000;\n}\n' > "$tmp/repos/svc-a/src/Client.java"
 printf 'line1\r\nline2\r\n' > "$tmp/repos/svc-a/src/crlf.txt"
 printf 'shared: true\n' > "$tmp/repos/svc-a/README.md"
+printf 'topic=orders.created.v2\nx\n' > "$tmp/repos/svc-a/src/topics.properties"
+printf 'a\nb\n' > "$tmp/repos/svc-a/src/two.txt"
 printf 'shared: true\n' > "$tmp/repos/svc-b/README.md"
 for r in svc-a svc-b; do git -C "$tmp/repos/$r" init -q && git -C "$tmp/repos/$r" add -A && git -C "$tmp/repos/$r" commit -qm init; done
-printf 'repos_root: %s\nrepositories:\n  svc-a:\n    path: svc-a\n  svc-b:\n    path: svc-b\n  svc-gone:\n    path: svc-gone\n' "$tmp/repos" > "$tmp/data/repositories.local.yaml"
+printf 'repos_root: "%s"  # quoted\nrepositories:\n  svc-a:\n    path: "svc-a"\n  svc-b:\n    path: '"'"'svc-b'"'"'\n  svc-gone:\n    path: svc-gone\n' "$tmp/repos" > "$tmp/data/repositories.local.yaml"
 
 cat > "$tmp/data/knowledge/messaging.md" <<'EOF'
 # Messaging
@@ -41,6 +43,12 @@ cat > "$tmp/data/knowledge/messaging.md" <<'EOF'
 - Escape | ../../etc/passwd:1 [fact]
 - See https://example.com/docs/page.html:10 and localhost:8080 at 12:30
 - CRLF file | src/crlf.txt:2 [fact]
+- Topic is `orders.created` | src/topics.properties:1 [fact]
+- Range past end | src/two.txt:1-5 [fact]
+- Windows | src\\app.yml:3 [fact]
+- Wrong case | src/CLIENT.java:1 [fact]
+- From svc-gone (svc-gone) | src/x.java:1 [fact]
+- Mentions svc-b in the fact but cites svc-a | src/Client.java:3 `timeoutMs` [fact]
 ```
 - inside a fence | src/application.yml:1
 ```
@@ -64,9 +72,16 @@ has "$out" '? line 9: Shared flag, no repo named' && has "$out" 'ambiguous: svc-
 has "$out" 'unsafe path' && ok "../ path is not read" || bad "unsafe path ($out)"
 ! has "$out" 'example.com' && ! has "$out" '8080' && ! has "$out" 'inside a fence' && ! has "$out" '<file>' &&
   ok "URLs, host:port, times, code fences and <placeholders> are not sources" || bad "ignored forms ($out)"
-has "$out" 'messaging.md' && has "$out" '✓ 1 still true · 3 exist, not compared' && ok "counts: snippet ✓ vs exists-not-compared kept apart (CRLF read)" || bad "counts ($out)"
+has "$out" 'messaging.md' && has "$out" '✓ 2 still true · 3 exist, not compared' && ok "counts: snippet ✓ vs exists-not-compared kept apart (CRLF read)" || bad "counts ($out)"
 has "$out" 'external/partner.md' && has "$out" '✓ 1 still true' && ok "table row with a Citation cell (:L3)" || bad "table row ($out)"
 has "$out" 'repo svc-gone is not on this machine' && ok "a registered repo missing on disk: one warning" || bad "missing repo ($out)"
+has "$out" "line 13: Topic is \`orders.created\`" && has "$out" 'line 1 now: topic=orders.created.v2' && ok "token match: orders.created is not orders.created.v2" || bad "token match ($out)"
+has "$out" 'line 5 past end (file has 2 lines)' && ok "a range checks its end line" || bad "range ($out)"
+! has "$out" 'app.yml:3' && ok "Windows paths are not sources" || bad "windows ($out)"
+has "$out" 'line 16: Wrong case' && has "$out" 'file not found' && ok "file case must match exactly" || bad "case ($out)"
+has "$out" 'repo svc-gone is not on this machine: not checked' && ok "a source in a missing repo is ? (not checked), not ✗" || bad "missing repo source ($out)"
+! has "$out" 'line 18:' && ok "a repo named only in the fact text does not win over the repo with the file" || bad "named in fact ($out)"
+has "$out" 'have no `snippet`' && has "$out" 'sources not checked' && ! has "$out" '🎉' && ok "footer: no 🎉 while lines are unchecked; says what was not compared" || bad "footer ($out)"
 [ "$before" = "$(cd "$tmp" && find data repos -type f -not -path '*/.git/*' | LC_ALL=C sort | xargs cksum)" ] &&
   [ -z "$(git -C "$tmp/repos/svc-a" status --porcelain)" ] && ok "read-only: no file changed" || bad "read-only"
 

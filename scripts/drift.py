@@ -18,7 +18,7 @@ import sys
 DIRS = ("knowledge", "technologies", "external", "epics", "repos")
 URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://\S+")
 SRC = re.compile(
-    r"(?<![\w/.:<-])((?:[\w.-]+/)+[\w.-]+|[\w.-]+\.[A-Za-z][A-Za-z0-9]*):L?(\d+)(?:-L?(\d+))?(?![\w/])")
+    r"(?<![\w/.:<\\-])((?:[\w.-]+/)+[\w.-]+|[\w.-]+\.[A-Za-z][A-Za-z0-9]*):L?(\d+)(?:-L?(\d+))?(?![\w/\\])")
 TICK = re.compile(r"`([^`]+)`")
 WINDOW = 3
 
@@ -41,12 +41,12 @@ def registry(data_root):
         if not line.startswith(" "):
             in_repos = line.startswith("repositories:")
             if line.startswith("repos_root:"):
-                repos_root = line.split(":", 1)[1].strip()
+                repos_root = line.split(":", 1)[1].strip().strip("\"'")
             continue
         if in_repos and re.match(r"^  [^ ]", line) and line.rstrip().endswith(":"):
             current = line.strip()[:-1]
         elif in_repos and current and line.strip().startswith("path:"):
-            repos[current] = line.split(":", 1)[1].strip()
+            repos[current] = line.split(":", 1)[1].strip().strip("\"'")
     root = os.path.expanduser(repos_root)
     resolved = {}
     for name, p in repos.items():
@@ -72,6 +72,26 @@ def snippets(line, src_texts):
     return out
 
 
+def has(text, s):
+    """s occurs in text as a whole token: orders.created does not match orders.created.v2."""
+    left = r"(?<![\w.-])" if re.match(r"[\w.-]", s[0]) else ""
+    right = r"(?![\w.-])" if re.match(r"[\w.-]", s[-1]) else ""
+    return re.search(left + re.escape(s) + right, text) is not None
+
+
+def exists_exact(repo_dir, rel):
+    """The path exists with exactly this case (macOS file systems ignore case)."""
+    cur = repo_dir
+    for part in rel.split("/"):
+        try:
+            if part not in os.listdir(cur):
+                return False
+        except OSError:
+            return False
+        cur = os.path.join(cur, part)
+    return True
+
+
 def safe_file(repo_dir, rel):
     if os.path.isabs(rel) or ".." in rel.split("/"):
         return None
@@ -80,21 +100,22 @@ def safe_file(repo_dir, rel):
     return full if full.startswith(base + os.sep) else None
 
 
-def check(repo_dir, rel, n, snips):
+def check(repo_dir, rel, n, end, snips):
     full = safe_file(repo_dir, rel)
     if full is None:
         return "?", "unsafe path (absolute or ..): not checked"
-    if not os.path.isfile(full):
+    if not os.path.isfile(full) or not exists_exact(repo_dir, rel):
         return "✗", "file gone"
     lines = read_lines(full)
-    if n < 1 or n > len(lines):
-        return "✗", f"line {n} past end (file has {len(lines)} lines)"
+    last = max(n, end or n)
+    if n < 1 or last > len(lines):
+        return "✗", f"line {last} past end (file has {len(lines)} lines)"
     if not snips:
         return "=", ""
-    lo, hi = max(1, n - WINDOW), min(len(lines), n + WINDOW)
-    if any(s in lines[i - 1] for s in snips for i in range(lo, hi + 1)):
+    lo, hi = max(1, n - WINDOW), min(len(lines), last + WINDOW)
+    if any(has(lines[i - 1], s) for s in snips for i in range(lo, hi + 1)):
         return "✓", ""
-    hits = [i for i, text in enumerate(lines, 1) if any(s in text for s in snips)]
+    hits = [i for i, text in enumerate(lines, 1) if any(has(text, s) for s in snips)]
     if hits:
         k = min(hits, key=lambda i: (abs(i - n), i))
         return "~", f"moved to line {k}"
@@ -149,21 +170,26 @@ def main(argv):
             fact = clean(raw.strip(" -|"), 60)
             for m in found:
                 rel, n = m.group(1), int(m.group(2))
+                end = int(m.group(3)) if m.group(3) else None
                 if os.path.isabs(rel) or ".." in rel.split("/"):
                     counts["?"] += 1
                     rows.append(f"  ? line {no}: {fact} | {m.group(0)}\n     unsafe path (absolute or ..): not checked")
                     continue
-                if named:
-                    cands = [n_ for n_ in named if os.path.exists(os.path.join(present[n_], rel))] or named[:1]
-                else:
-                    cands = [n_ for n_, p in present.items() if os.path.exists(os.path.join(p, rel))]
+                having = [r for r, p in present.items() if exists_exact(p, rel)]
+                cands = [r for r in named if r in having] or having
+                missing_named = [r for r in missing if re.search(r"(?<![\w-])" + re.escape(r) + r"(?![\w-])", raw)]
                 if len(cands) > 1:
                     mark, note, where = "?", "ambiguous: " + ", ".join(sorted(cands)) + " (name the repo on the line)", ""
+                elif not cands and missing_named:
+                    mark, note, where = "?", f"repo {missing_named[0]} is not on this machine: not checked", ""
+                elif not cands and named:
+                    where = named[0]
+                    mark, note = check(present[where], rel, n, end, snips)
                 elif not cands:
                     mark, note, where = "✗", "file not found in any registered repo", ""
                 else:
                     where = cands[0]
-                    mark, note = check(present[where], rel, n, snips)
+                    mark, note = check(present[where], rel, n, end, snips)
                 counts[mark] += 1
                 if mark in ("✗", "~", "?"):
                     rows.append(f"  {mark} line {no}: {fact} | {m.group(0)}{' (' + where + ')' if where else ''}"
@@ -184,10 +210,19 @@ def main(argv):
         for r in rows:
             print(r)
         print(f"  ✓ {c['✓']} still true · {c['=']} exist, not compared (no `snippet` on the line)")
+    checked = totals["✓"] + totals["✗"] + totals["~"]
+    print()
+    if totals["=" ]:
+        print(f"ℹ️  {totals['=']} lines have no `snippet`, so only their file and line were checked:"
+              " put the key value in backticks to compare it")
+    if totals["?"] or missing:
+        print(f"⚠️  {totals['?']} sources not checked (?)" + (f"; {len(missing)} repos not on this machine" if missing else ""))
     if totals["✗"] or totals["~"]:
-        print("\n👉 Next: update the ✗ and ~ lines in those pages (and their (checked …) dates)")
+        print("👉 Next: update the ✗ and ~ lines in those pages (and their (checked …) dates)")
+    elif totals["?"] or totals["="] or missing:
+        print(f"✅ no drift in the {checked} compared lines; see the unchecked ones above")
     else:
-        print("\n🎉 No drift found.")
+        print(f"🎉 No drift: all {checked} lines still true.")
     return 0
 
 

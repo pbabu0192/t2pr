@@ -763,7 +763,10 @@ case $cmd in
     e=$(cfg engine)
     [ -x "$e/scripts/drift.sh" ] || e=$(dirname "$(dirname "$(real_path "$0")")")
     m=$(cfg mode); d=$(cfg data); [ "${m:-old}" = new ] || d=$(cfg old)
-    [ -n "$d" ] || d=$e
+    if [ -z "$d" ]; then
+      [ "${m:-old}" = old ] && [ -z "$(cfg engine)" ] || die "no data repo set; run: t2pr (it shows the next step)"
+      d=$e   # a standalone clone holds its own notes
+    fi
     T2PR_DATA_ROOT=$d exec "$e/scripts/drift.sh" "$@"
     ;;
   doctor)
