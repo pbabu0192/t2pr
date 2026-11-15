@@ -11,6 +11,7 @@ tmp_root=${TMPDIR:-/tmp}
 tmp=${tmp_root%/}/t2pr-pr-page-test-$$
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/bin" "$tmp/wb/prs/r-5"
+T2PR_STATE_DIR=$tmp/state; export T2PR_STATE_DIR
 failed=0
 no() { echo "test-pr-page: $1" >&2; failed=1; }
 

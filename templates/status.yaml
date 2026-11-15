@@ -23,3 +23,7 @@ approvals:
     approved: false
     by: ""
     at: ""
+  teardown:
+    approved: false
+    by: ""
+    at: ""

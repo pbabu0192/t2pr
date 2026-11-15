@@ -1,0 +1,44 @@
+# The one deny list. Launchers turn each line into --deny-tool 'shell(<pattern>)', and
+# scripts/guard.py enforces the same list against wrapped forms (sh -c, git -C, env, paths).
+#
+# Format: <scope> <pattern>
+#   scope    all | kickoff | prsum    (kickoff = ticket sessions; prsum = PR explain and its builder)
+#   pattern  "<words>:*" denies any command that starts with those words; without ":*" the
+#            command must match exactly.
+#
+# Outward writes the user approves (tracker issues, PRs) are denied too; the agent prints the
+# exact command and the user runs it. PR comments, thread replies and thread resolves stay
+# allowed in ticket sessions (decided 2026-11-15, issue #3); prsum stays read-only.
+
+all git push:*
+all git commit:*
+all gh pr close:*
+all gh pr edit:*
+all gh pr review:*
+all gh pr merge:*
+
+kickoff git merge:*
+kickoff git reset --hard:*
+kickoff git clean -f:*
+kickoff git branch -D:*
+kickoff git checkout .
+kickoff git restore .
+kickoff gh pr create:*
+kickoff gh issue create:*
+kickoff gh issue close:*
+kickoff gh issue edit:*
+kickoff gh repo delete:*
+kickoff gh workflow run:*
+kickoff gh secret set:*
+kickoff gh secret delete:*
+kickoff acli jira workitem create:*
+kickoff acli jira workitem edit:*
+kickoff acli jira workitem transition:*
+kickoff acli jira workitem delete:*
+
+prsum gh pr checkout:*
+prsum gh pr comment:*
+prsum git checkout:*
+prsum git switch:*
+prsum git fetch:*
+prsum git pull:*

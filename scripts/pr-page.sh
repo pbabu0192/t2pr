@@ -68,17 +68,19 @@ prompt="Workbench checkout: $root. Read $root/.github/skills/pr-explain/BUILDER.
 Page folder: $dir. PR: $repo#$number. Mode: $mode.${moved:+ $moved}"
 
 system_tmp_dir=$(CDPATH= cd -- /tmp && pwd -P)
-nohup "$copilot_bin" -C "$root" --add-dir "$dir" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir" \
+set -- -C "$root" --add-dir "$dir" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir"
+deny_list=$("$script_dir/deny-args.sh" prsum)
+while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
+$deny_list
+EOF
+T2PR_SESSION=1 T2PR_SCOPE=prsum T2PR_TASK_DIR=
+export T2PR_SESSION T2PR_SCOPE T2PR_TASK_DIR
+nohup "$copilot_bin" "$@" \
   --model "$model" --reasoning-effort "$effort" \
   --no-ask-user --allow-all \
-  --deny-tool 'shell(gh pr checkout:*)' --deny-tool 'shell(gh pr comment:*)' \
-  --deny-tool 'shell(gh pr review:*)' --deny-tool 'shell(gh pr edit:*)' \
-  --deny-tool 'shell(gh pr merge:*)' --deny-tool 'shell(gh pr close:*)' \
-  --deny-tool 'shell(git push:*)' --deny-tool 'shell(git commit:*)' \
-  --deny-tool 'shell(git checkout:*)' --deny-tool 'shell(git switch:*)' \
-  --deny-tool 'shell(git fetch:*)' --deny-tool 'shell(git pull:*)' \
   -p "$prompt" > "$dir/builder.log" 2>&1 &
 echo "$!" > "$dir/builder.pid"
+"$script_dir/session-marker.sh" "$(cat "$dir/builder.pid")" prsum
 
 if [ "$mode" = build ]; then
   echo "Page builder started for $repo#$number. You get a notification when the page is ready."

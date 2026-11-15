@@ -72,6 +72,14 @@ copilot_bin=${COPILOT_BIN:-copilot}
 allow_all_warning='⚠️ WARNING: --allow-all removes confirmation prompts and grants all tools, filesystem paths and URLs. Explicit deny rules still block listed actions; all other operations may proceed without approval.'
 system_tmp_dir=$(CDPATH= cd -- /tmp && pwd -P)
 
+# Marks this process (it execs copilot, so $$ is the Copilot pid) as a t2pr session for
+# scripts/guard.py, and exports the same values for hooks that inherit the environment.
+mark_session() {
+  "$script_dir/session-marker.sh" "$$" kickoff "$1"
+  T2PR_SESSION=1 T2PR_SCOPE=kickoff T2PR_TASK_DIR=$1
+  export T2PR_SESSION T2PR_SCOPE T2PR_TASK_DIR
+}
+
 registry_get() {
   key=$1
   [ -f "$registry" ] || return 0
@@ -111,6 +119,11 @@ else
   else
     task_instruction="Shape a ticket for this idea, and stop at the next human gate: $idea_text"
   fi
+  deny_list=$("$script_dir/deny-args.sh" kickoff)
+  while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
+$deny_list
+EOF
+  mark_session ''
   exec "$copilot_bin" "$@" \
     --model "$model" --reasoning-effort "$effort" \
     --experimental \
@@ -118,16 +131,7 @@ else
     --allow-tool 'shell(osascript:*)' \
     --allow-tool 'shell(herdr notification:*)' \
     --allow-tool 'shell(git:*)' \
-    --deny-tool 'shell(git push:*)' --deny-tool 'shell(git commit:*)' \
-    --deny-tool 'shell(git merge:*)' --deny-tool 'shell(git reset --hard:*)' \
-    --deny-tool 'shell(git clean -f:*)' --deny-tool 'shell(git branch -D:*)' \
-    --deny-tool 'shell(git checkout .)' --deny-tool 'shell(git restore .)' \
     --allow-tool 'shell(gh:*)' \
-    --deny-tool 'shell(gh pr close:*)' --deny-tool 'shell(gh pr edit:*)' \
-    --deny-tool 'shell(gh pr review:*)' --deny-tool 'shell(gh issue create:*)' \
-    --deny-tool 'shell(gh issue close:*)' --deny-tool 'shell(gh issue edit:*)' \
-    --deny-tool 'shell(gh repo delete:*)' --deny-tool 'shell(gh workflow run:*)' \
-    --deny-tool 'shell(gh secret set:*)' --deny-tool 'shell(gh secret delete:*)' \
     --agent ticket-captain \
     -i "$allow_all_warning
 
@@ -191,6 +195,11 @@ fi
 set -- -C "$repo_path" --add-dir "$root" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir"
 [ -n "$repos_root_cfg" ] && [ -d "$repos_root_cfg" ] && set -- "$@" --add-dir "$repos_root_cfg"
 [ -d "$worktrees_root_cfg" ] && set -- "$@" --add-dir "$worktrees_root_cfg"
+deny_list=$("$script_dir/deny-args.sh" kickoff)
+while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
+$deny_list
+EOF
+mark_session "$root/tasks/$ticket/$repository"
 
 exec "$copilot_bin" "$@" \
   --model "$model" --reasoning-effort "$effort" \
@@ -199,16 +208,7 @@ exec "$copilot_bin" "$@" \
   --allow-tool 'shell(osascript:*)' \
   --allow-tool 'shell(herdr notification:*)' \
   --allow-tool 'shell(git:*)' \
-  --deny-tool 'shell(git push:*)' --deny-tool 'shell(git commit:*)' \
-  --deny-tool 'shell(git merge:*)' --deny-tool 'shell(git reset --hard:*)' \
-  --deny-tool 'shell(git clean -f:*)' --deny-tool 'shell(git branch -D:*)' \
-  --deny-tool 'shell(git checkout .)' --deny-tool 'shell(git restore .)' \
   --allow-tool 'shell(gh:*)' \
-  --deny-tool 'shell(gh pr close:*)' --deny-tool 'shell(gh pr edit:*)' \
-  --deny-tool 'shell(gh pr review:*)' --deny-tool 'shell(gh issue create:*)' \
-  --deny-tool 'shell(gh issue close:*)' --deny-tool 'shell(gh issue edit:*)' \
-  --deny-tool 'shell(gh repo delete:*)' --deny-tool 'shell(gh workflow run:*)' \
-  --deny-tool 'shell(gh secret set:*)' --deny-tool 'shell(gh secret delete:*)' \
   --agent ticket-captain \
   -i "$allow_all_warning
 
