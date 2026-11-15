@@ -291,8 +291,12 @@ $(git -C "$dir" status --short)"
   done
   new_ver=$(version_of "$dir" "$full")
   echo "⚙️  t2pr engine"
-  if [ "$fresh" -eq 0 ] && cur=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null); then
-    [ "$cur" != "$full" ] || { echo "  ✅ already at $new_ver"; return 0; }
+  same=0
+  if [ "$fresh" -eq 0 ] && cur=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null) && [ "$cur" = "$full" ]; then
+    # Already there (e.g. the one-line installer checked it out): only record it.
+    echo "  ✅ already at $new_ver"
+    same=1
+  elif [ "$fresh" -eq 0 ] && [ -n "${cur:-}" ]; then
     echo "  🔄 update: $(version_of "$dir" "$cur") → $new_ver"
     echo "  📜 changes:"
     git -C "$dir" log --no-merges --format='    • %s' "$cur..$full"
@@ -301,19 +305,21 @@ $(git -C "$dir" status --short)"
     echo "  📜 latest changes:"
     git -C "$dir" log --no-merges --format='    • %s' -5 "$full"
   fi
-  if [ "$yes" -ne 1 ]; then
-    printf '❓ Approve %s? [y/N] ' "${new_ver%% *}"
-    read -r ok || ok=''
-    case $ok in y|Y|yes) ;; *) die "not approved; nothing changed" ;; esac
+  if [ "$same" -eq 0 ]; then
+    if [ "$yes" -ne 1 ]; then
+      printf '❓ Approve %s? [y/N] ' "${new_ver%% *}"
+      read -r ok || ok=''
+      case $ok in y|Y|yes) ;; *) die "not approved; nothing changed" ;; esac
+    fi
+    git -C "$dir" -c advice.detachedHead=false checkout -q --detach "$full"
   fi
-  git -C "$dir" -c advice.detachedHead=false checkout -q --detach "$full"
   lock_drop engine
   trap - EXIT
   cfg_set engine "$dir"
   cfg_set engine_sha "$full"
   cfg_set engine_version "$(version_of "$dir" "$full")"
   [ -z "$from" ] || cfg_set source "$from"
-  echo "  ✅ engine at $(version_of "$dir" HEAD)"
+  [ "$same" -eq 1 ] || echo "  ✅ engine at $(version_of "$dir" HEAD)"
   skills=$(custom_skills | tr '\n' ' ' | sed 's/ $//; s/ /, /g')
   [ -z "$skills" ] || echo "  🧩 custom skills in the data repo, not touched: $skills"
   if [ -z "$(cfg data)" ]; then next_steps "$(copy_data_step)"
@@ -329,8 +335,8 @@ tree_sums() {
 
 # t2pr-owned paths in a workbench. A file there that the engine tracks is removed from the
 # copy; a file only the old workbench has is client content and stays.
-owned_dirs='.github/agents .github/ISSUE_TEMPLATE scripts templates assets'
-owned_files='README.md WORKFLOW.md GLOSSARY.md PREREQUISITES.md repositories.example.yaml'
+owned_dirs='.github/agents .github/ISSUE_TEMPLATE .github/workflows scripts templates assets'
+owned_files='README.md WORKFLOW.md GLOSSARY.md PREREQUISITES.md repositories.example.yaml install.sh .releaserc.json'
 
 cmd_copy_data() {
   keep='' have_keep=0
