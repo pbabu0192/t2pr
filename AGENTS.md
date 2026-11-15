@@ -95,7 +95,7 @@ Ask grilling questions one at a time.
   family (e.g. `gpt-6.1-sol`; pick your own in your global instructions).
 - Keep ticket records in this workbench, not application repositories.
 - End with verified changes, changed files and one suggested commit message. The user commits and
-  pushes; create or merge a PR only when the user asks for that PR.
+  pushes, and runs the `gh pr create` command you hand over (PR creation and merge are denied).
 - Before handing over or creating a PR, re-read `ticket-workflow`'s Handoff step and
   `.github/skills/ticket-workflow/PR-WATCH.md`, then start the watch.
 - Mark work `handed_off` after verification. Teardown is a separate user-approved action after the

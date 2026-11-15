@@ -190,7 +190,8 @@ and blocked stops a step names still apply.
       free-form only when none exists. Hand it over as one `gh pr create` command that runs from
       any folder: `--repo <owner/repo>`, `--base`, `--head`, and the filled template inline with
       `--body "$(cat <<'EOF' ... EOF)"`, not a temp file.
-    - The user commits and pushes; create or merge the PR only when the user asks for that PR.
+    - The user commits, pushes and runs the `gh pr create` command; sessions deny PR creation
+      and merge (`scripts/deny.txt`).
     - Reply to PR review comments like a teammate: one or two casual lines, no headings, code
       blocks or evidence dumps.
     - Once a PR exists, watch it per [PR-WATCH.md](PR-WATCH.md).
@@ -198,7 +199,9 @@ and blocked stops a step names still apply.
     Complete when `state: handed_off` is set.
 12. **Close**: after the user confirms the work landed, set `state: landed`. Update the tracker only with
     explicit approval. Run `session-retro`, write useful learning, then ask separately before using
-    `finish-work`.
+    `finish-work`; on a yes, set `approvals.teardown` in `status.yaml` first (the guard hook blocks
+    `git worktree remove` without it, as it blocks `git worktree add` without
+    `approvals.implementation`).
     - `learning.md` is written here, never earlier: a lesson recorded before the work lands is a
       prediction, not a finding. Distil it from `evidence.md` and `decisions.md`. A section that
       lists what was found rather than what to do differently next time belongs in one of those

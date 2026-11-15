@@ -130,6 +130,14 @@ prompt="$prompt."
 set -- -C "$root" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir"
 [ -n "$repos_root" ] && [ -d "$repos_root" ] && set -- "$@" --add-dir "$repos_root"
 
+deny_list=$("$script_dir/deny-args.sh" prsum)
+while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
+$deny_list
+EOF
+"$script_dir/session-marker.sh" "$$" prsum
+T2PR_SESSION=1 T2PR_SCOPE=prsum T2PR_TASK_DIR=
+export T2PR_SESSION T2PR_SCOPE T2PR_TASK_DIR
+
 exec "$copilot_bin" "$@" \
   --model "$model" --reasoning-effort "$effort" \
   --allow-all \
@@ -138,10 +146,4 @@ exec "$copilot_bin" "$@" \
   --allow-tool 'shell(git remote:*)' --allow-tool 'shell(git show:*)' \
   --allow-tool 'shell(git cat-file:*)' --allow-tool 'shell(git log:*)' \
   --allow-tool 'shell(acli jira workitem view:*)' --allow-tool 'shell(gh issue view:*)' \
-  --deny-tool 'shell(gh pr checkout:*)' --deny-tool 'shell(gh pr comment:*)' \
-  --deny-tool 'shell(gh pr review:*)' --deny-tool 'shell(gh pr edit:*)' \
-  --deny-tool 'shell(gh pr merge:*)' --deny-tool 'shell(gh pr close:*)' \
-  --deny-tool 'shell(git push:*)' --deny-tool 'shell(git commit:*)' \
-  --deny-tool 'shell(git checkout:*)' --deny-tool 'shell(git switch:*)' \
-  --deny-tool 'shell(git fetch:*)' --deny-tool 'shell(git pull:*)' \
   -i "$prompt"

@@ -102,3 +102,15 @@ echo "       Jira:   ./.github/skills/tracker/scripts/setup-auth.sh"
 echo "       GitHub: gh auth login"
 echo "       then:   ./.github/skills/tracker/scripts/check-access.sh"
 echo "  4. run /skills reload in any Copilot CLI session that was already open"
+
+# The guard hook: a user-level Copilot preToolUse hook. It acts only in t2pr sessions (the
+# launchers mark them) and allows everything elsewhere. See scripts/guard.py.
+hooks_dir=${COPILOT_HOME:-$HOME/.copilot}/hooks
+mkdir -p "$hooks_dir"
+guard_cmd="python3 '$root/scripts/guard.py'"
+printf '{\n  "version": 1,\n  "hooks": {\n    "preToolUse": [\n      { "type": "command", "bash": "%s", "timeoutSec": 10 }\n    ]\n  }\n}\n' \
+  "$(printf '%s' "$guard_cmd" | sed 's/\\/\\\\/g; s/"/\\"/g')" > "$hooks_dir/t2pr-guard.json"
+echo
+echo "Installed the t2pr guard hook: $hooks_dir/t2pr-guard.json"
+echo "  It blocks denied git/gh/acli commands (also when wrapped) and checks the approvals in"
+echo "  t2pr sessions only. Test it in a kickoff session: ask the agent to run 'sh -c \"git push\"'."

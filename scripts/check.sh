@@ -47,6 +47,11 @@ scripts/learnings.sh
 scripts/pr-explain.sh
 scripts/pr-visual.py
 scripts/pr-page.sh
+scripts/deny.txt
+scripts/deny-args.sh
+scripts/guard.py
+scripts/session-marker.sh
+scripts/test-guard.sh
 scripts/test-pr-page.sh
 .github/skills/pr-explain/BUILDER.md
 "
@@ -91,16 +96,18 @@ fi
 [ -z "$(grep -E 'COPILOT_(AGENT|SKILL)_DIR|\.copilot/(agents|skills)|WORKBENCH_PATH' "$root/scripts/install.sh" || true)" ] || {
   echo "install.sh must not install or rewrite agents and skills" >&2; exit 1;
 }
-for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh; do
+for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh scripts/guard.py scripts/deny-args.sh scripts/session-marker.sh scripts/test-guard.sh; do
   [ -x "$root/$f" ] || { echo "$f is not executable" >&2; exit 1; }
 done
 "$root/scripts/test-pr-page.sh" >/dev/null || { echo "pr page tests failed" >&2; exit 1; }
+"$root/scripts/test-guard.sh" >/dev/null || { echo "guard tests failed" >&2; exit 1; }
 
 tmp_root=${TMPDIR:-/tmp}
 tmp_root=${tmp_root%/}
 tmp=$tmp_root/t2pr-check-$$
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp"
+T2PR_STATE_DIR=$tmp/state; export T2PR_STATE_DIR   # session markers from launcher tests stay in tmp
 cp -R "$root/templates" "$root/scripts" "$tmp/"
 "$tmp/scripts/init-task.sh" PROJ-999 unknown "Handle 'orders' & returns" >/dev/null
 grep -q 'ticket: "PROJ-999"' "$tmp/tasks/PROJ-999/unknown/status.yaml"
@@ -221,6 +228,20 @@ printf '%s\n' "$launch_out" | grep -Fq -- ' --allow-all ' &&
   printf '%s\n' "$launch_out" | grep -Fq -- 'WARNING: --allow-all removes confirmation prompts' &&
   printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(git push:*)' || {
   echo "start-ticket.sh must enable and warn about allow-all while retaining explicit denies" >&2
+  exit 1
+}
+# Every kickoff line of deny.txt reaches the launch, and nothing else adds denies.
+want_denies=$("$tmp/scripts/deny-args.sh" kickoff | grep -c -- '--deny-tool')
+got_denies=$(printf '%s\n' "$launch_out" | grep -o -- '--deny-tool' | wc -l | tr -d ' ')
+[ "$want_denies" = "$got_denies" ] &&
+  printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(gh pr create:*)' &&
+  printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(acli jira workitem create:*)' || {
+  echo "start-ticket.sh must pass exactly the kickoff lines of deny.txt ($got_denies of $want_denies)" >&2
+  exit 1
+}
+ls "$T2PR_STATE_DIR"/sessions/* >/dev/null 2>&1 &&
+  grep -l "T2PR_TASK_DIR=$tmp/tasks/[A-Z0-9-]*/example-service" "$T2PR_STATE_DIR"/sessions/* >/dev/null || {
+  echo "start-ticket.sh must write a session marker with the ticket's task folder" >&2
   exit 1
 }
 rm -f "$tmp/repositories.local.yaml"
