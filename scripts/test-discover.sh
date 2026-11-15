@@ -200,12 +200,12 @@ micronaut-http-client = { module = "io.micronaut:micronaut-http-client" }
 reactor-core = { group = "io.projectreactor", name = "reactor-core", version.ref = "reactor" }
 kafka = "org.apache.kafka:kafka-clients:3.7.0"
 EOF
-: > "$repo/AGENTS.md"
+: > "$repo/AGENTS.md"; mkdir -p "$repo/.github"; : > "$repo/.github/copilot-instructions.md"
 
 out=$(HOME=$home "$facts" "$repo" --offline) || no "facts --offline must succeed: $out"
 for want in \
   '- Tool: gradle' \
-  '- Repo docs: AGENTS.md' \
+  '- Repo docs: AGENTS.md .github/copilot-instructions.md' \
   '- io.vavr:vavr 0.10.4 | build.gradle.kts:5' \
   '- org.junit.jupiter:junit-jupiter 5.10.0 | build.gradle.kts:7' \
   '- plugin io.micronaut.application 4.4.2 | build.gradle.kts:2' \
@@ -322,6 +322,13 @@ printf '%s\n' "$out" | grep -Fq -- '- dependency tree: no ./gradlew in the repo'
   no "facts --resolve must report a missing gradlew"
 
 if "$facts" "$repo" --bogus >/dev/null 2>&1; then no "facts must reject unknown flags"; fi
+
+# Portable awk: \xNN escapes are not POSIX (mawk, the Debian/Ubuntu default, may reject them).
+for f in "$script_dir/discover-facts.sh" "$script_dir/discover-check.sh"; do
+  if grep -n '\\x[0-9A-Fa-f][0-9A-Fa-f]' "$f" >/dev/null; then
+    no "$(basename "$f") uses a \\xNN escape; use POSIX octal (e.g. \\047)"
+  fi
+done
 
 # Stack-neutral: the Discover scripts and skill must not name a specific framework or library.
 for f in "$script_dir/discover-facts.sh" "$script_dir/discover-check.sh" \

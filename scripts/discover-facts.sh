@@ -99,16 +99,16 @@ if [ "$tool" = gradle ]; then
     awk -v file="$f" '
       {
         line = $0
-        while (match(line, /["\x27][A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[0-9][^"\x27$]*["\x27]/)) {
+        while (match(line, /["\047][A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[0-9][^"\047$]*["\047]/)) {
           c = substr(line, RSTART + 1, RLENGTH - 2)
           split(c, p, ":")
           printf "%s:%s\t%s\t%s:%d\n", p[1], p[2], p[3], file, NR
           line = substr(line, RSTART + RLENGTH)
         }
-        if (match($0, /id[[:space:](]+["\x27][A-Za-z0-9_.-]+["\x27][)]?[[:space:]]+version[[:space:](]+["\x27][^"\x27]+["\x27]/)) {
+        if (match($0, /id[[:space:](]+["\047][A-Za-z0-9_.-]+["\047][)]?[[:space:]]+version[[:space:](]+["\047][^"\047]+["\047]/)) {
           s = substr($0, RSTART, RLENGTH)
-          id = s; sub(/^id[[:space:](]+["\x27]/, "", id); sub(/["\x27].*$/, "", id)
-          v = s; sub(/^.*version[[:space:](]+["\x27]/, "", v); sub(/["\x27].*$/, "", v)
+          id = s; sub(/^id[[:space:](]+["\047]/, "", id); sub(/["\047].*$/, "", id)
+          v = s; sub(/^.*version[[:space:](]+["\047]/, "", v); sub(/["\047].*$/, "", v)
           printf "plugin %s\t%s\t%s:%d\n", id, v, file, NR
         }
       }
@@ -138,9 +138,9 @@ gradle_repos() { # file label
       if (line ~ /mavenCentral[[:space:]]*\(/) printf "%s\t%s:%d (mavenCentral())\n", central, file, NR
       if (line ~ /google[[:space:]]*\(/) printf "https://dl.google.com/dl/android/maven2\t%s:%d (google())\n", file, NR
       if (line ~ /gradlePluginPortal[[:space:]]*\(/) printf "https://plugins.gradle.org/m2\t%s:%d (gradlePluginPortal())\n", file, NR
-      if (match(line, /url[[:space:]]*=?[[:space:]]*(uri[[:space:]]*\()?[[:space:]]*["\x27][^"\x27]+["\x27]/) ||
-          match(line, /maven[[:space:]]*\([[:space:]]*["\x27][^"\x27]+["\x27]/)) {
-        u = substr(line, RSTART, RLENGTH); sub(/^[^"\x27]*["\x27]/, "", u); sub(/["\x27]$/, "", u)
+      if (match(line, /url[[:space:]]*=?[[:space:]]*(uri[[:space:]]*\()?[[:space:]]*["\047][^"\047]+["\047]/) ||
+          match(line, /maven[[:space:]]*\([[:space:]]*["\047][^"\047]+["\047]/)) {
+        u = substr(line, RSTART, RLENGTH); sub(/^[^"\047]*["\047]/, "", u); sub(/["\047]$/, "", u)
         printf "%s\t%s:%d\n", u, file, NR
       }
     }
@@ -249,7 +249,7 @@ fi
 
 # --- repo docs
 docs=''
-for f in AGENTS.md CONTEXT.md CLAUDE.md README.md; do
+for f in AGENTS.md CONTEXT.md CLAUDE.md .github/copilot-instructions.md README.md; do
   [ -f "$repo/$f" ] && docs="$docs $f"
 done
 
