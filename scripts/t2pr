@@ -214,6 +214,15 @@ custom_skills() { # client custom skills: the skill folders in the data repo
   for d in "$data"/.github/skills/*/; do [ -d "$d" ] && basename "$d"; done
 }
 
+real_path() { # <file>: absolute path with every symlink resolved (portable readlink -f)
+  f=$1
+  while [ -L "$f" ]; do
+    l=$(readlink "$f")
+    case $l in /*) f=$l ;; *) f=$(dirname "$f")/$l ;; esac
+  done
+  printf '%s/%s\n' "$(abs "$(dirname "$f")")" "$(basename "$f")"
+}
+
 refresh_self() { # <engine>: the installed t2pr command is a copy; keep it equal to the engine's
   self=$0
   case $self in */*) ;; *) self=$(command -v "$self" 2>/dev/null || true) ;; esac
@@ -602,7 +611,13 @@ cmd_install() {
   [ "${1:-}" = --yes ] && { yes=1; shift; }
   bin=${1:-$HOME/.local/bin}
   mkdir -p "$bin"
-  cp "$0" "$bin/t2pr.tmp.$$" && chmod +x "$bin/t2pr.tmp.$$" && mv "$bin/t2pr.tmp.$$" "$bin/t2pr"
+  # t2pr is a link to the engine's script, so an engine update updates the command too.
+  # Without an engine (a standalone clone), it links to the script that runs this install.
+  target=''
+  e=$(cfg engine)
+  [ -n "$e" ] && [ -x "$e/scripts/t2pr" ] && target=$e/scripts/t2pr
+  [ -n "$target" ] || target=$(real_path "$0")
+  ln -sfn "$target" "$bin/t2pr.tmp.$$" && mv -f "$bin/t2pr.tmp.$$" "$bin/t2pr"
   echo "🧰 t2pr install"
   # kickoff and prsum are links to t2pr; t2pr reads the name it was started with.
   made=t2pr
@@ -613,7 +628,7 @@ cmd_install() {
       ln -sfn t2pr "$bin/$name" && made="$made, $name"
     fi
   done
-  echo "  ✅ $made → $(short_path "$bin")"
+  echo "  ✅ $made → $(short_path "$bin")  (linked to $(short_path "$target"))"
   # Where engines come from: the clone this install runs from (its origin URL, else its path).
   clone=$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd)
   if [ -z "$(cfg source)" ] && [ -e "$clone/.git" ]; then

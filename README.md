@@ -114,8 +114,9 @@ asks before it changes anything, and you can run it again any time):
 gh api -H 'Accept: application/vnd.github.raw' repos/pbabu0192/t2pr/contents/install.sh | sh
 ```
 
-It installs the newest release to `~/.t2pr/engine` (the **engine**), puts `t2pr`, `kickoff` and
-`prsum` on your PATH, and offers to comment out old `kickoff`/`prsum` aliases. Then run `t2pr` at
+It installs the newest release to `~/.t2pr/engine` (the **engine**), links `t2pr`, `kickoff` and
+`prsum` on your PATH to it (so `t2pr update` also updates the commands), and offers to comment out
+old `kickoff`/`prsum` aliases. Then run `t2pr` at
 any time: it shows where you are and the next command to paste.
 
 **You have a workbench already.** Keep using it (old mode), and move your client content into a

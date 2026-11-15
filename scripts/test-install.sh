@@ -39,6 +39,8 @@ out=$(sh < "$root/install.sh" 2>&1) && ok "installer: runs piped into sh" || { b
 [ "$(git -C "$tmp/engine" remote get-url origin)" = "$src" ] && [ ! -e "$tmp/engine-2" ] && ok "installer: one clone, origin = source" || bad "installer: one clone"
 [ -x "$tmp/bin/t2pr" ] && [ "$(readlink "$tmp/bin/kickoff")" = t2pr ] && [ "$(readlink "$tmp/bin/prsum")" = t2pr ] &&
   ok "installer: t2pr, kickoff, prsum on the bin folder" || bad "installer: commands"
+[ "$(readlink "$tmp/bin/t2pr")" = "$(CDPATH= cd -- "$tmp/engine" && pwd)/scripts/t2pr" ] &&
+  ok "installer: t2pr links to the engine (an update updates the command)" || bad "installer: link ($(readlink "$tmp/bin/t2pr"))"
 grep -q "^engine=$tmp/engine$" "$tmp/config/mode" && grep -q "^source=$src$" "$tmp/config/mode" && grep -q '^engine_version=v1.10.0 ' "$tmp/config/mode" &&
   ok "installer: engine, version and source recorded" || bad "installer: config ($(cat "$tmp/config/mode" 2>/dev/null))"
 grep -q '^# t2pr install: alias kickoff=' "$tmp/zshrc" && ok "installer: old alias commented out" || bad "installer: old alias"

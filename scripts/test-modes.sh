@@ -178,6 +178,8 @@ printf 'export X=1\nalias kickoff="/old/scripts/start-ticket.sh"\n  alias prsum=
 out=$(T2PR_RC_FILES=$tmp/zshrc "$t2pr" install --yes "$tmp/bin" 2>&1) || true
 [ -x "$tmp/bin/t2pr" ] && [ "$(readlink "$tmp/bin/kickoff")" = t2pr ] && [ "$(readlink "$tmp/bin/prsum")" = t2pr ] &&
   ok "install: t2pr, kickoff and prsum in the bin folder" || bad "install: commands ($out)"
+[ "$(readlink "$tmp/bin/t2pr")" = "$engine/scripts/t2pr" ] && ok "install: t2pr is a link to the engine, not a copy" ||
+  bad "install: t2pr link ($(readlink "$tmp/bin/t2pr"))"
 grep -q '^# t2pr install: alias kickoff=' "$tmp/zshrc" && grep -q '^# t2pr install:   alias prsum=' "$tmp/zshrc" &&
   grep -qx 'alias kk=ls' "$tmp/zshrc" && grep -qx 'export X=1' "$tmp/zshrc" && [ -f "$tmp/zshrc.t2pr-bak" ] &&
   has "$out" 'line 2' && has "$out" 'kickoff → /old/scripts/start-ticket.sh' &&
