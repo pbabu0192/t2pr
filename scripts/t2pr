@@ -401,46 +401,78 @@ $busy$busy2"
   echo "next: t2pr mode new"
 }
 
+# ~ for $HOME; a long path keeps its first two folders and its file name.
+short_path() {
+  printf '%s\n' "$1" | awk -v h="$HOME" '{
+    if (h != "" && index($0, h) == 1) $0 = "~" substr($0, length(h) + 1)
+    if (length($0) <= 60) { print; next }
+    n = split($0, p, "/")
+    if (n <= 4) { print; next }
+    print p[1] "/" p[2] "/" p[3] "/…/" p[n]
+  }'
+}
+
 cmd_install() {
   yes=0
   [ "${1:-}" = --yes ] && { yes=1; shift; }
   bin=${1:-$HOME/.local/bin}
   mkdir -p "$bin"
   cp "$0" "$bin/t2pr.tmp.$$" && chmod +x "$bin/t2pr.tmp.$$" && mv "$bin/t2pr.tmp.$$" "$bin/t2pr"
-  echo "installed $bin/t2pr"
+  echo "t2pr install"
   # kickoff and prsum are links to t2pr; t2pr reads the name it was started with.
+  made=t2pr
   for name in kickoff prsum; do
     if [ -e "$bin/$name" ] && [ "$(readlink "$bin/$name" 2>/dev/null)" != t2pr ]; then
-      echo "skipped $bin/$name: a different file has that name; remove it, then run t2pr install again"
+      echo "  ✗ $name: $(short_path "$bin/$name") is a different file; remove it, then run t2pr install again"
     else
-      ln -sfn t2pr "$bin/$name" && echo "installed $bin/$name"
+      ln -sfn t2pr "$bin/$name" && made="$made, $name"
     fi
   done
+  echo "  ✓ $made → $(short_path "$bin")"
+  next=''
   case ":$PATH:" in
     *":$bin:"*) ;;
-    *) echo "add to your shell profile: export PATH=\"$bin:\$PATH\"" ;;
+    *) next="add to ~/.zshrc: export PATH=\"$(short_path "$bin"):\$PATH\"" ;;
   esac
   # Old aliases run before a command on the PATH, so they would hide the new kickoff and prsum.
   for rc in ${T2PR_RC_FILES:-$HOME/.zshrc $HOME/.bashrc $HOME/.bash_profile $HOME/.zprofile $HOME/.profile}; do
     [ -f "$rc" ] || continue
     hits=$(grep -n -E '^[[:space:]]*alias[[:space:]]+(kickoff|prsum)=' "$rc" || true)
     [ -n "$hits" ] || continue
-    echo "old aliases in $rc hide the new commands:"
-    printf '%s\n' "$hits" | sed 's/^/  /'
+    count=$(printf '%s\n' "$hits" | wc -l | tr -d ' ')
+    echo
+    echo "Old aliases in $(short_path "$rc") hide kickoff and prsum:"
+    printf '%s\n' "$hits" | while IFS= read -r hit; do
+      line=${hit%%:*}
+      def=${hit#*:}
+      name=$(printf '%s\n' "$def" | sed -E 's/^[[:space:]]*alias[[:space:]]+([a-z]+)=.*/\1/')
+      target=$(printf '%s\n' "$def" | sed -E "s/^[^=]*=//; s/^[\"']//; s/[\"'][[:space:]]*$//")
+      printf '  line %-4s %-7s → %s\n' "$line" "$name" "$(short_path "$target")"
+    done
     ok=n
     if [ "$yes" -eq 1 ]; then ok=y
-    elif [ -t 0 ]; then printf 'Comment them out? A backup is kept as %s.t2pr-bak [Y/n] ' "$rc"; read -r ok || ok=n; ok=${ok:-y}
+    elif [ -t 0 ]; then
+      printf 'Comment out these %s lines? Backup: %s [Y/n] ' "$count" "$(short_path "$rc.t2pr-bak")"
+      read -r ok || ok=n; ok=${ok:-y}
     fi
     case $ok in
       y|Y|yes)
         cp -p "$rc" "$rc.t2pr-bak"
         awk '/^[[:space:]]*alias[[:space:]]+(kickoff|prsum)=/ { print "# t2pr install: " $0; next } { print }' "$rc.t2pr-bak" > "$rc"
-        echo "commented out in $rc; in open terminals run: unalias kickoff prsum"
+        echo "  ✓ commented out"
+        next="${next:+$next
+}open a new terminal (the old aliases stay in terminals that are open now)"
         ;;
-      *) echo "left unchanged; remove them by hand, or run: t2pr install --yes" ;;
+      *) echo "  – left unchanged; to do it later: t2pr install --yes" ;;
     esac
   done
-  [ -n "$(cfg old)" ] || echo "then: t2pr mode old <your current workbench path>"
+  [ -n "$(cfg old)" ] || next="${next:+$next
+}t2pr mode old <current workbench path>"
+  if [ -n "$next" ]; then
+    echo
+    echo "Next:"
+    printf '%s\n' "$next" | awk '{ printf "  %d. %s\n", NR, $0 }'
+  fi
 }
 
 # Started as kickoff or prsum (links made by t2pr install).

@@ -148,11 +148,12 @@ out=$(T2PR_RC_FILES=$tmp/zshrc "$t2pr" install --yes "$tmp/bin" 2>&1) || true
   ok "install: t2pr, kickoff and prsum in the bin folder" || bad "install: commands ($out)"
 grep -q '^# t2pr install: alias kickoff=' "$tmp/zshrc" && grep -q '^# t2pr install:   alias prsum=' "$tmp/zshrc" &&
   grep -qx 'alias kk=ls' "$tmp/zshrc" && grep -qx 'export X=1' "$tmp/zshrc" && [ -f "$tmp/zshrc.t2pr-bak" ] &&
-  ok "install: old aliases commented out, rest kept, backup made" || bad "install: aliases ($(cat "$tmp/zshrc"))"
+  has "$out" 'line 2' && has "$out" 'kickoff → /old/scripts/start-ticket.sh' &&
+  ok "install: old aliases listed by line, commented out, rest kept, backup made" || bad "install: aliases ($(cat "$tmp/zshrc"))"
 out=$(COPILOT_BIN=echo "$tmp/bin/kickoff" PROJ-6 svc 2>&1) || true
 has "$out" "Workbench checkout: $data. t2pr engine: $engine." && ok "install: kickoff command runs the current mode" || bad "install: kickoff command ($out)"
 out=$(T2PR_RC_FILES=$tmp/zshrc "$t2pr" install "$tmp/bin" < /dev/null 2>&1) || true
-! has "$out" 'old aliases' && ok "install: a second run finds no aliases" || bad "install: second run ($out)"
+! has "$out" 'Old aliases' && ok "install: a second run finds no aliases" || bad "install: second run ($out)"
 
 # kickoff in old mode: old workbench, unchanged behaviour
 "$t2pr" mode old >/dev/null
