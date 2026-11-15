@@ -2,12 +2,9 @@
 .idea/
 .junie/
 repositories.local.yaml
-tasks/*
-!tasks/.gitkeep
-proposals/*
-!proposals/.gitkeep
-prs/*
-!prs/.gitkeep
+/tasks/
+/proposals/
+/prs/
 
 /verify-change/
 .lavish/

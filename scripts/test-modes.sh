@@ -52,6 +52,7 @@ chmod +x "$old/.github/skills/acme-deploy/scripts/root.sh"
 echo 'echo acme' > "$old/scripts/acme-tool.sh"
 echo 'old t2pr text' >> "$old/scripts/start-ticket.sh.notes"
 echo '# Messaging | client fact' > "$old/knowledge/client-messaging.md"
+echo '# Workbench index (client)' > "$old/INDEX.md"
 printf '\nRun ./gradlew check before handoff.\nCreate the PR after verification.\n' >> "$old/AGENTS.md"
 git -C "$old" add -A && git -C "$old" commit -qm 'client content'
 git -C "$old" remote add origin https://example.invalid/old.git

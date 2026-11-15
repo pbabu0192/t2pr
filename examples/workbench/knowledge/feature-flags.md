@@ -4,7 +4,6 @@ topic: Feature flags
 
 # Feature flags
 
-Use `technologies/dependencies.md` for installed App Configuration and feature-management options.
 Keep library defaults separate from the operation's decision when a read fails.
 
 ## Pick the mechanism by half-life

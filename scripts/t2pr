@@ -382,7 +382,7 @@ tree_sums() {
 
 # t2pr-owned paths in a workbench. A file there that the engine tracks is removed from the
 # copy; a file only the old workbench has is client content and stays.
-owned_dirs='.github/agents .github/ISSUE_TEMPLATE .github/workflows scripts templates assets'
+owned_dirs='.github/agents .github/ISSUE_TEMPLATE .github/workflows scripts templates assets examples'
 owned_files='README.md WORKFLOW.md GLOSSARY.md PREREQUISITES.md repositories.example.yaml install.sh .releaserc.json'
 
 cmd_copy_data() {
