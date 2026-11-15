@@ -1,6 +1,6 @@
 ---
 name: tracker
-description: Reads tickets and, on explicit approval, creates or updates them in the team's issue tracker - Jira via acli or GitHub Issues via gh - and reads linked Confluence pages. Use when authenticating tracker access, reading or creating tickets, working under an epic, or reading linked docs.
+description: Tracker access: read tickets, and on approval create or update them (Jira via acli, GitHub Issues via gh), plus linked Confluence pages. Use to log in, read or write tickets, or read linked docs.
 ---
 
 # Tracker

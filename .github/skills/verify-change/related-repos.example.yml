@@ -1,0 +1,36 @@
+# Copy to related-repos.yml (same directory) and edit, or let the skill write it on first run.
+#
+# A group is a set of repos where a change in one can break or need an update in another.
+# The verifier reads every other repo in the current repo's group, read-only.
+#
+# Per repo:
+#   name    short label used in reports
+#   remote  git remote URL (any form); the main way the current repo is matched
+#   path    local checkout, used as-is when present (~ allowed)
+#   url     clone URL, used when there is no local path (shallow-cloned per run)
+#   role    service | dashboards | alerts | consumer | contracts | infra | other
+#   notes   where the relevant stuff lives, which backend, anything the verifier should know
+
+groups:
+  - name: orders
+    repos:
+      - name: orders-service
+        remote: git@github.com:acme/orders-service.git
+        path: ~/code/orders-service
+        role: service
+      - name: observability
+        remote: git@github.com:acme/observability.git
+        path: ~/code/observability
+        role: dashboards
+        notes: Grafana JSON under grafana/orders/, alert rules under alerts/orders.yml, Dynatrace DQL tiles under dynatrace/
+      - name: billing-consumer
+        url: git@github.com:acme/billing.git
+        role: consumer
+        notes: consumes the order.created event; schema in src/main/avro/
+
+  - name: website
+    repos:
+      - name: storefront
+        path: ~/code/storefront
+        role: service
+        related: []   # asked once, answered "none"

@@ -20,8 +20,9 @@ never clones anything; it only points at existing clones.
 
 ## Skills
 
-The workbench ships `ticket-workflow`, `tracker` and `pr-explain` in `.github/skills/`; `kickoff`
-loads them from this checkout. The lifecycle also calls the external skills below. Copilot CLI
+The workbench ships `ticket-workflow`, `tracker`, `pr-explain`, `discover` and the delivery skills
+`start-work`, `verify-change`, `session-retro`, `finish-work` in `.github/skills/`; `kickoff` loads
+them from the engine. Edit them only in the t2pr repo; changes reach you with `t2pr update`. The lifecycle also calls the external skills below. Copilot CLI
 loads user skills from `~/.agents/skills/` and `~/.copilot/skills/`; install each there, then run
 `/skills reload` in any open session.
 
@@ -32,10 +33,10 @@ loads user skills from `~/.agents/skills/` and `~/.copilot/skills/`; install eac
 | `research` | Exploring an idea (`kickoff -x`) | Primary-source investigation written up as a research doc | [`mattpocock/skills`](https://github.com/mattpocock/skills) |
 | `domain-modeling` | Recon and Close, when a term or ADR needs recording | Sharpens `GLOSSARY.md`/`CONTEXT.md` terms and ADRs in the owning repo | [`mattpocock/skills`](https://github.com/mattpocock/skills) |
 | `prototype` | Design, when a state model or UI question needs a quick check | Throwaway prototype to answer one design question | [`mattpocock/skills`](https://github.com/mattpocock/skills) |
-| `start-work` | Implement | Creates the fresh worktree in the owning repo under `worktrees_root` | Install from your skill source |
-| `verify-change` | Verify | Fresh-context verifier: proves claims with runs, sweeps breaking points, reads `INDEX.md`; returns VERIFIED / GAPS / NOT VERIFIED | Install from your skill source |
-| `session-retro` | Close, before teardown | Harvests durable lessons before the evidence is gone | Install from your skill source |
-| `finish-work` | Close, after `session-retro` | Guarded worktree teardown; refuses on uncommitted, unpushed or open-PR work | Install from your skill source |
+| `start-work` | Implement | Creates the fresh worktree in the owning repo under `worktrees_root` | Shipped in `.github/skills/` |
+| `verify-change` | Verify | Fresh-context verifier: proves claims with runs, sweeps breaking points, reads `INDEX.md`; returns VERIFIED / GAPS / NOT VERIFIED | Shipped in `.github/skills/` |
+| `session-retro` | Close, before teardown | Harvests durable lessons before the evidence is gone | Shipped in `.github/skills/` |
+| `finish-work` | Close, after `session-retro` | Guarded worktree teardown; refuses on uncommitted, unpushed or open-PR work | Shipped in `.github/skills/` |
 | `unslop` | All writing the user sees (via global rules) | Strips AI tells from chat, comments, commits, PR and ticket text | [`cursor/plugins`](https://github.com/cursor/plugins) |
 | `wait-what` | Any "explain this" request (via global rules); `pr-explain` style | Explains in ASD-STE100 Simplified Technical English with the repo's terms | [`mattpocock/skills`](https://github.com/mattpocock/skills) |
 | `herdr` | Any `waiting_human`/`blocked` stop, when `$HERDR_ENV` is set | Sends the in-pane notification | [`herdrdev/herdr`](https://github.com/herdrdev/herdr) |
@@ -47,9 +48,7 @@ npx skills add mattpocock/skills@grilling -g -y
 npx skills add herdrdev/herdr@herdr -g -y
 ```
 
-A missing optional skill (`herdr`, `prototype`, `domain-modeling`) only loses that step's helper. A
-missing `start-work`, `verify-change`, `session-retro` or `finish-work` blocks delivery: the
-lifecycle names them at Implement, Verify and Close.
+A missing optional skill (`herdr`, `prototype`, `domain-modeling`) only loses that step's helper.
 
 ## Platform
 

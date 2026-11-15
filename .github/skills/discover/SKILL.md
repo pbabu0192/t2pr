@@ -1,6 +1,6 @@
 ---
 name: discover
-description: Finds every viable option for a problem before any recommendation. Parallel fresh helpers search 7 fixed places, a script checks the record, and the user picks from an options card (Quick, Native, Long-term). Use in the ticket Discover step, in Explore mode, or on /discover.
+description: Discover every viable option before any recommendation: 7 fixed places, one options card. Use in the ticket Discover step, in Explore mode, or on /discover.
 ---
 
 # Discover
