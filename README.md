@@ -315,7 +315,8 @@ lives, a dead end) as exact lines for a named page; it writes only what you appr
 - **Find stale lines:** `t2pr drift` (read-only) checks every `path:line` source in your knowledge
   pages against the repos. A line with a `` `snippet` `` is compared: still within 3 lines (✓), moved
   (~, new line shown) or changed (✗, current line shown). A line without a snippet is only checked
-  for file and line ("exists, not compared"), so put the key value in backticks. Commands and URLs
+  for file and line ("exists, not compared"), so put the key value in backticks, as the full dotted
+  name (`orders.created`, not `orders`: a snippet must match a whole token). Commands and URLs
   are never run. Name the repo on the line when the same file exists in several repos.
 - **Cache the question, not the answer:** give the `git grep` that finds today's function name,
   not the name itself; names change.

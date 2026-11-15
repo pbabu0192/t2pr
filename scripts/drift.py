@@ -10,6 +10,8 @@ registered repo named on the same line, else the only registered repo that has t
 Backtick snippets in the line (not paths, not URLs, at least 4 characters) are looked for near the
 cited line: any one found within 3 lines → still true; found elsewhere in the file → moved (nearest
 occurrence); not in the file → changed. A line with no snippet is only checked for file and line.
+Snippets match whole dotted tokens: `orders.created` does not match `orders.created.v2`, and so
+`user` does not match `user.name` either. Put the full dotted name in the backticks.
 """
 import os
 import re
