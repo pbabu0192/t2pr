@@ -148,14 +148,16 @@ Use this to keep client content out of t2pr. The **old mode** runs your current 
 unchanged, and stays the default. The **new mode** runs an approved t2pr commit (the engine,
 `~/.t2pr/engine`) with a separate data repo that holds only client content.
 
+Run `t2pr` at any time: it shows where you are and the next command to paste.
+
 ```bash
-scripts/t2pr install                                # t2pr, kickoff, prsum → ~/.local/bin; offers to comment out old aliases
+gh repo clone pbabu0192/t2pr ~/t2pr && ~/t2pr/scripts/t2pr install   # t2pr, kickoff, prsum → ~/.local/bin
 t2pr mode old <current workbench>                   # old mode: same as before
-t2pr engine <vX.Y.Z> --from <t2pr repo>             # a release (or an exact sha); shows the changes, asks you to approve
+t2pr engine                                         # newest release (or: t2pr engine vX.Y.Z); asks you to approve
 t2pr copy-data <current workbench> <new data repo>  # one time, see below
-t2pr mode                                           # menu; or: t2pr mode new | old
-t2pr update                                         # later: changes since your version, breaking first; approve the newest
-t2pr version                                        # engine version, mode and folders
+t2pr mode new                                       # or: t2pr mode (menu)
+t2pr update                                         # later: changes since your version, breaking first
+t2pr help                                           # all commands
 ```
 
 - `copy-data` stops if a session uses the old workbench, and pauses old-mode `kickoff` while it

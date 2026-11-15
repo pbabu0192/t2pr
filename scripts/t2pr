@@ -3,25 +3,44 @@
 # Self-contained, so `t2pr install` can copy it to a bin folder outside every checkout.
 set -eu
 
-usage() {
-  cat >&2 <<'EOF'
-usage: t2pr kickoff [args]          start-ticket.sh of the current mode (also: kickoff [args])
-       t2pr prsum [args]            pr-explain.sh of the current mode (also: prsum [args])
-       t2pr mode                    show the modes and choose one (menu)
-       t2pr mode old [<workbench>]  old mode: the old workbench, unchanged
-       t2pr mode new                new mode: engine + data repo
-       t2pr engine <vX.Y.Z|sha> [--from <git url or path>] [--yes]
-                                    install or update the approved engine
-       t2pr update [--yes]          show what changed since your version; approve the newest
-       t2pr version                 engine version, mode and folders
-       t2pr copy-data [--keep "<n> ..."|all|none] <old workbench> <new data repo>
-                                    one-time copy of the client data
-       t2pr install [--yes] [<bin dir>]
-                                    install t2pr, kickoff and prsum to ~/.local/bin (or <bin dir>);
-                                    offers to comment out old kickoff/prsum aliases
-A mode change affects new sessions only; a running session keeps its engine and data root.
+usage() { usage_text >&2; exit 2; }
+
+usage_text() {
+  cat <<'EOF'
+🧰 t2pr: an approved t2pr engine with your client data repo
+
+  Setup (once, in this order)
+    t2pr install                 put t2pr, kickoff and prsum on your PATH
+    t2pr mode old <workbench>    your current workbench, unchanged (the default)
+    t2pr engine                  install the newest release (or: t2pr engine vX.Y.Z)
+    t2pr copy-data <old> <new>   copy your client data into a new data repo
+    t2pr mode new                use the engine with the data repo
+
+  Daily
+    kickoff <ticket>             start or resume a ticket
+    prsum <PR>                   explain a pull request
+    t2pr                         where you are and what to do next
+    t2pr mode                    switch old / new (new sessions only)
+
+  Update
+    t2pr update                  see what changed, then approve the newest release
+    t2pr version                 versions and folders
+
+  Options: t2pr help options
 EOF
-  exit 2
+}
+
+usage_options() {
+  cat <<'EOF'
+🧰 t2pr options
+  t2pr engine [vX.Y.Z|sha] [--from <git url or path>] [--yes]
+      no version: the newest release; --from: the t2pr repo (recorded by t2pr install)
+  t2pr update [--yes]
+  t2pr copy-data [--keep "<n> ..."|all|none] <old workbench> <new data repo>
+  t2pr install [--yes] [<bin dir>]       default ~/.local/bin
+  t2pr mode [old [<workbench>] | new]
+  t2pr kickoff|prsum [args]              same as kickoff|prsum [args]
+EOF
 }
 
 die() { echo "❌ t2pr: $*" >&2; exit 1; }
@@ -229,9 +248,9 @@ cmd_engine() {
       *) [ -z "$sha" ] || usage; sha=$1; shift ;;
     esac
   done
-  [ -n "$sha" ] || usage
-  # A release tag (vX.Y.Z) or an exact sha; never a branch, which can move.
+  # A release tag (vX.Y.Z) or an exact sha; never a branch, which can move. No version: the newest release.
   case $sha in
+    '') ;;
     v[0-9]*.[0-9]*.[0-9]*) ref="refs/tags/$sha" ;;
     *[!0-9a-f]*|?|??|???|????|?????|??????) die "give a release version (vX.Y.Z) or the exact commit sha you approve, not a branch: $sha" ;;
     *) ref=$sha ;;
@@ -242,10 +261,11 @@ cmd_engine() {
   fresh=0
   if [ ! -d "$dir/.git" ]; then
     fresh=1
-    [ -n "$from" ] || die "first install needs --from <git url or path of the t2pr repo>"
+    [ -n "$from" ] || die "no t2pr source known; run t2pr install from your t2pr clone, or add --from <git url>"
     [ ! -e "$dir" ] || die "$dir exists but is not a git checkout"
     mkdir -p "$(dirname "$dir")"
-    git clone -q --no-checkout "$from" "$dir"
+    git clone -q --no-checkout "$from" "$dir" 2>/dev/null ||
+      die "could not download t2pr from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
   else
     lock_take engine 0 || die "a session is starting or another update runs; try again"
     trap 'lock_drop engine' EXIT
@@ -254,9 +274,15 @@ cmd_engine() {
 $busy"
     [ -z "$(git -C "$dir" status --porcelain)" ] || die "the engine has local changes; it must stay at an approved commit:
 $(git -C "$dir" status --short)"
-    [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+    [ -z "$from" ] || git -C "$dir" fetch -q "$from" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' 2>/dev/null ||
+      die "could not fetch new releases from $from. For a private GitHub repo, run: gh auth setup-git, then try again"
   fi
   dir=$(abs "$dir")
+  if [ -z "$sha" ]; then
+    sha=$(git -C "$dir" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
+    [ -n "$sha" ] || die "no release yet (no vX.Y.Z tag); give a commit sha"
+    ref="refs/tags/$sha"
+  fi
   full=$(git -C "$dir" rev-parse --verify -q "$ref^{commit}") || die "unknown version or commit: $sha"
   for name in $(custom_skills); do
     if git -C "$dir" cat-file -e "$full:.github/skills/$name" 2>/dev/null; then
@@ -290,7 +316,7 @@ $(git -C "$dir" status --short)"
   echo "  ✅ engine at $(version_of "$dir" HEAD)"
   skills=$(custom_skills | tr '\n' ' ' | sed 's/ $//; s/ /, /g')
   [ -z "$skills" ] || echo "  🧩 custom skills in the data repo, not touched: $skills"
-  if [ -z "$(cfg data)" ]; then next_steps "t2pr copy-data <old workbench> <new data repo>"
+  if [ -z "$(cfg data)" ]; then next_steps "$(copy_data_step)"
   elif [ "$(cfg mode)" != new ]; then next_steps "t2pr mode new"
   fi
 }
@@ -320,7 +346,9 @@ cmd_copy_data() {
   old=$(abs "$1")
   new=$2
   [ ! -e "$new" ] || die "already exists: $new"
-  [ -d "$(dirname "$new")" ] || die "parent folder does not exist: $(dirname "$new")"
+  case $new in /*) ;; *) new=$PWD/$new ;; esac
+  case $new/ in "$old"/*) die "the data repo must be outside the old workbench: $new" ;; esac
+  mkdir -p "$(dirname "$new")"
   new=$(abs "$(dirname "$new")")/$(basename "$new")
   old_p=$(CDPATH= cd -- "$old" && pwd -P)
   new_p=$(CDPATH= cd -- "$(dirname "$new")" && pwd -P)/$(basename "$new")
@@ -458,6 +486,22 @@ $busy$busy2"
   next_steps "t2pr mode new"
 }
 
+tilde() { # a full path with ~ for $HOME: for commands the user copies
+  case $1 in "$HOME"/*) printf '~%s\n' "${1#"$HOME"}" ;; *) printf '%s\n' "$1" ;; esac
+}
+
+copy_data_step() { # the copy-data command for the recorded old workbench, ready to paste
+  o=$(cfg old)
+  if [ -n "$o" ]; then
+    # A worktree's own folder name is generic; name the data repo after the folder that holds it.
+    n=$(basename "$(dirname "$o")")
+    [ -d "$o/.git" ] && n=$(basename "$o")
+    echo "t2pr copy-data $(tilde "$o") ~/t2pr-data/$n"
+  else
+    echo "t2pr copy-data <old workbench> <new data repo>"
+  fi
+}
+
 path_or() { # <path> <text when empty>
   if [ -n "$1" ]; then short_path "$1"; else printf '%s\n' "$2"; fi
 }
@@ -490,6 +534,13 @@ cmd_install() {
     fi
   done
   echo "  ✅ $made → $(short_path "$bin")"
+  # Where engines come from: the clone this install runs from (its origin URL, else its path).
+  clone=$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd)
+  if [ -z "$(cfg source)" ] && [ -e "$clone/.git" ]; then
+    src=$(git -C "$clone" remote get-url origin 2>/dev/null || echo "$clone")
+    cfg_set source "$src"
+    echo "  ✅ engine source: $src"
+  fi
   next=''
   case ":$PATH:" in
     *":$bin:"*) ;;
@@ -536,13 +587,30 @@ cmd_install() {
   fi
 }
 
+cmd_status() { # where you are, and the one next command
+  cmd_version
+  mode=$(cfg mode); old=$(cfg old); engine=$(cfg engine); data=$(cfg data)
+  if [ -z "$old" ] && [ -z "$data" ]; then
+    next_steps "t2pr mode old <current workbench path>   your current workbench, unchanged"
+  elif [ ! -d "$engine/.git" ]; then
+    next_steps "t2pr engine   installs the newest release; shows the changes and asks you to approve"
+  elif [ -z "$data" ]; then
+    next_steps "$(copy_data_step)"
+  elif [ "${mode:-old}" != new ]; then
+    next_steps "t2pr mode new"
+  else
+    echo
+    echo "🎉 Ready: kickoff <ticket> · prsum <PR> · t2pr update"
+  fi
+}
+
 # Started as kickoff or prsum (links made by t2pr install).
 case ${0##*/} in
   kickoff) launch start-ticket.sh "$@" ;;
   prsum) launch pr-explain.sh "$@" ;;
 esac
 
-[ "$#" -ge 1 ] || usage
+[ "$#" -ge 1 ] || { cmd_status; exit 0; }
 cmd=$1; shift
 case $cmd in
   kickoff) launch start-ticket.sh "$@" ;;
@@ -553,6 +621,6 @@ case $cmd in
   install) cmd_install "$@" ;;
   update) cmd_update "$@" ;;
   version|--version) cmd_version ;;
-  -h|--help) usage ;;
+  help|-h|--help) if [ "${1:-}" = options ]; then usage_options; else usage_text; fi ;;
   *) usage ;;
 esac
