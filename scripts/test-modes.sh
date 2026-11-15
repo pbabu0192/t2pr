@@ -237,12 +237,13 @@ git -C "$src" tag v1.0.0 "$sha2"
 out=$("$t2pr" update --yes 2>&1) && has "$out" 'up to date: v1.0.0' && ok "update: up to date at the newest release" || bad "update: up to date ($out)"
 echo feature >> "$src/README.md" && git -C "$src" commit -qam 'feat: new thing' && git -C "$src" tag v1.1.0
 echo drop >> "$src/README.md" && git -C "$src" commit -qam 'feat!: drop the old layout' && git -C "$src" tag v2.0.0
-out=$(printf 'n\n' | "$t2pr" update 2>&1) || true
-has "$out" 'not approved' && [ "$(git -C "$engine" rev-parse HEAD)" = "$sha2" ] && ok "update: no approval, no change" || bad "update: no approval, no change ($out)"
-out=$("$t2pr" update --yes 2>&1) || true
-has "$out" 'BREAKING CHANGES' && has "$out" 'drop the old layout' && has "$out" 'new thing' &&
-  [ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v2.0.0)" ] &&
-  ok "update: breaking first, all changes listed, moves to newest release" || bad "update: newest release ($out)"
+out=$("$t2pr" update v1.1.0 </dev/null 2>&1) || true
+[ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v1.1.0)" ] && ! has "$out" '•' && ! has "$out" '❓' &&
+  ok "update vX.Y.Z: installs that version, no questions, no change list" || bad "update to a version ($out)"
+out=$("$t2pr" update </dev/null 2>&1) || true
+[ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v2.0.0)" ] && has "$out" 'major release' && ! has "$out" 'drop the old layout' &&
+  ok "update: installs the newest release; a major one gets one warning line" || bad "update: newest release ($out)"
+refuse "update: an unknown version is refused" "there is no release v9.9.9" "$t2pr" update v9.9.9
 out=$("$t2pr" version 2>&1)
 has "$out" 'v2.0.0 (' && ok "version: shows the release tag" || bad "version: shows the release tag ($out)"
 [ "$(printf '%s\n' "$out" | grep -c "$(basename "$data")")" -eq 1 ] && ok "version: each folder shown once" || bad "version: folder repeated ($out)"
@@ -259,8 +260,14 @@ refuse "engine update: stops on a skill name clash" "same as your custom skill" 
 # the installed t2pr command (a copy) follows the engine
 mkdir -p "$tmp/bin2" && { cat "$t2pr"; echo '# an older copy'; } > "$tmp/bin2/t2pr" && chmod +x "$tmp/bin2/t2pr"
 out=$("$tmp/bin2/t2pr" engine v2.0.0 --yes 2>&1) || true
-cmp -s "$engine/scripts/t2pr" "$tmp/bin2/t2pr" && has "$out" 't2pr command refreshed' &&
-  ok "engine update: refreshes the installed t2pr command" || bad "engine update: refresh command ($out)"
+[ "$(readlink "$tmp/bin2/t2pr")" = "$engine/scripts/t2pr" ] && has "$out" 't2pr command now follows the engine' &&
+  ok "old installed copy: turns itself into the link to the engine" || bad "old copy → link ($out)"
+mkdir -p "$tmp/bin3" && cp "$tmp/bin2/t2pr" "$tmp/bin3/t2pr.real" 2>/dev/null; cat "$t2pr" > "$tmp/bin3/t2pr" && chmod +x "$tmp/bin3/t2pr" && ln -sfn t2pr "$tmp/bin3/kickoff"
+out=$("$tmp/bin3/t2pr" version 2>&1) || true
+[ -L "$tmp/bin3/t2pr" ] && has "$out" 'engine ' && ok "old installed copy: any command repairs it, then runs" || bad "old copy, any command ($out)"
+[ -f "$t2pr" ] && [ ! -L "$t2pr" ] && ok "a checkout's own scripts/t2pr is never replaced" || bad "checkout script was replaced"
+out=$("$t2pr" doctorx 2>&1) || true
+has "$out" 'unknown command: doctorx' && ok "unknown command: says so before the help" || bad "unknown command ($out)"
 "$t2pr" engine v1.1.0 --yes >/dev/null 2>&1
 echo dirty > "$engine/README.md"
 refuse "engine update: refused with local changes" "local changes" "$t2pr" engine "$sha2" --yes
