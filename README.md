@@ -151,7 +151,8 @@ to `~/.copilot/copilot-instructions.md` and edit it, for global rules that apply
 | `kickoff <ticket URL>` / `kickoff '#123'` | A Jira link or GitHub issue number/URL works as well as a key |
 | `kickoff -m <model> -e high PROJ-123` | Override model/effort; defaults in `start-ticket.sh`, or set `KICKOFF_MODEL`, `KICKOFF_EFFORT` |
 | `kickoff -s "<idea>"` | Shape an idea into a ticket in `proposals/<slug>/` |
-| `kickoff -x "<idea>"` | Explore an idea, research doc and verdict, no ticket |
+| `kickoff -x "<idea>"` | Explore an idea, research doc and verdict, no ticket; runs Discover |
+| `/discover <problem>` (in any session) | Every viable option from 7 fixed places, as an options card you choose from |
 | `kickoff PROJ-10` (an epic) | Build the epic's shared context pack instead of implementing |
 | `prsum <PR link or number> [level] ["focus"]` | Explain a PR read-only, then a review page you ask questions on; see below |
 | `prsum --resume <PR>` | Restart the answer-only builder on an existing review page |
@@ -190,7 +191,8 @@ CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code lea
 | `.github/agents/ticket-captain.agent.md` | Coordinator profile `kickoff` loads | versioned |
 | `.github/skills/ticket-workflow/` | Lifecycle and phase gates (the authority) | versioned |
 | `.github/skills/tracker/` | Jira or GitHub Issues adapter, ticket body templates | versioned |
-| `.github/skills/pr-explain/` | PR explainer | versioned |
+| `.github/skills/pr-explain/` | PR explainer and the review-page builder (`BUILDER.md`) | versioned |
+| `.github/skills/discover/` | Discover: 7 places, helper briefs, options card | versioned |
 | `.github/skills/dynatrace-alert-preview/` | Optional Dynatrace-only example: local logs vs Davis alert rules; delete if unused | versioned |
 | `knowledge/` | Cross-cutting lessons: what cost time and why | versioned |
 | `technologies/` | How the team uses each technology: conventions and traps | versioned |
@@ -198,7 +200,7 @@ CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code lea
 | `epics/<EPIC>/` | Shared context a run of tickets reads | versioned |
 | `repos/<name>/` | Notes for a repo without its own `AGENTS.md` | versioned |
 | `templates/` | Per-ticket record templates | versioned |
-| `scripts/` | `start-ticket.sh`, `pr-explain.sh`, `install.sh`, `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh` | versioned |
+| `scripts/` | `start-ticket.sh`, `pr-explain.sh`, `pr-page.sh`, `install.sh`, `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh`, `discover-facts.sh`, `discover-check.sh`; tests `test-discover.sh`, `test-pr-page.sh` | versioned |
 | `.github/ISSUE_TEMPLATE/` | Issue formats for workbench features and bugs | versioned |
 | `tasks/<TICKET>/` | shared intake, decisions, learning; one `<REPO>/` folder each with the `status.yaml` resume point + records | local, gitignored |
 | `proposals/<slug>/`, `prs/<repo>-<n>/` | Shaping runs; PR notes with no ticket | local, gitignored |
