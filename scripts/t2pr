@@ -246,6 +246,25 @@ link_copy() { # <engine>: turn an installed copy into the link to the engine; 0 
 
 refresh_self() { link_copy "$1" || true; }
 
+changes_summary() { # <engine> <from> <to>: "New: …. Fixed: …." from the release titles (feat, fix)
+  git -C "$1" log --no-merges --format=%s "$2..$3" 2>/dev/null | awk '
+    function join(a, n,   i, o) {
+      o = ""
+      for (i = n; i >= 1 && i > n - 3; i--) o = o (o == "" ? "" : "; ") a[i]
+      if (n > 3) o = o " and " (n - 3) " more"
+      return o
+    }
+    { s = $0; sub(/ \(#[0-9]+\)$/, "", s) }
+    match(s, /^feat(\([^)]*\))?!?: /) { f[++nf] = substr(s, RLENGTH + 1); next }
+    match(s, /^(fix|perf)(\([^)]*\))?!?: /) { x[++nx] = substr(s, RLENGTH + 1); next }
+    END {
+      out = ""
+      if (nf) out = "New: " join(f, nf) "."
+      if (nx) out = out (out == "" ? "" : " ") "Fixed: " join(x, nx) "."
+      print out
+    }'
+}
+
 version_of() { # <engine dir> <commit>: vX.Y.Z (sha) if a release tag points at it, else the short sha
   vs=$(git -C "$1" rev-parse --short "$2")
   vt=$(git -C "$1" tag -l 'v[0-9]*' --points-at "$2" --sort=-v:refname | head -n 1)
@@ -379,11 +398,13 @@ $(git -C "$dir" status --short)"
     same=1
   elif [ "$fresh" -eq 0 ] && [ -n "${cur:-}" ]; then
     echo "  📦 $(version_of "$dir" "$cur") → $new_ver"
+    summary=$(changes_summary "$dir" "$cur" "$full")
+    [ -z "$summary" ] || echo "  📝 $summary"
   else
     echo "  🆕 new install: $new_ver → $(short_path "$dir")"
   fi
   notes=$(release_url "${new_ver%% *}")
-  [ "$same" -eq 1 ] || [ -z "$notes" ] || echo "  📄 what changed: $notes"
+  [ "$same" -eq 1 ] || [ -z "$notes" ] || echo "  📄 details: $notes"
   if [ "$same" -eq 0 ]; then
     if [ "$yes" -ne 1 ]; then
       printf '❓ Approve %s? [y/N] ' "${new_ver%% *}"
