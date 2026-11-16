@@ -53,6 +53,13 @@ built without guessing a file, function, type or value? A NO-GO returns to Desig
 claims. `t2pr drift` lists them; it never edits a page. Borrowed from Google's Elephant-Goldfish
 Model drift report.
 
+**Feedback note**: one line about t2pr itself (a bug, a miss, an idea), saved with `t2pr feedback`.
+A separate agent with no history checks it; an engine note becomes a GitHub issue, a data note a
+proposed fix. Not the same as knowledge capture, which is about the team's systems.
+
+**Client-data gate**: the script check that blocks a feedback issue when its text holds a client
+word (repo name, tracker key, site, blocklist word). It runs after the agent and before `gh`.
+
 **Planning vs. delivery**: planning is Resume through Approve, nothing built yet. Delivery is
 Implement through Close, code changes now. `approvals.implementation` in `status.yaml` is the one
 gate between them.

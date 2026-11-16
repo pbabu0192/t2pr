@@ -205,6 +205,8 @@ must follow Conventional Commits; CI (`.github/workflows/ci.yml`) checks the tit
 | `prsum <PR link or number> [level] ["focus"]` | Explain a PR read-only, then a review page you ask questions on; see below |
 | `prsum --resume <PR>` | Restart the answer-only builder on an existing review page |
 | `./scripts/learnings.sh [keyword]` | Grep past tickets' `learning.md` for a lesson you may have already hit |
+| `/t2pr-feedback <text>` (in a session) or `t2pr feedback "<text>"` | Tell t2pr what went wrong or what is missing; the session continues. See below |
+| `t2pr feedback` / `t2pr feedback retry <FB-id>` | List the notes and their status / check a held note again |
 
 `kickoff` opens Copilot CLI in the owning repo, adds this workbench with `--add-dir` so every
 worktree reads the same pack without copying, loads the captain and project skills from this
@@ -228,6 +230,23 @@ page with lavish and notifies you; you ask questions on the page and the builder
 so the chat stays free. It stops when you close the page or after 60 minutes with no question;
 `prsum --resume <PR>` starts it again on the same page and warns if the PR changed. A VS Code
 CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code leaves the machine.
+
+**Feedback** (`t2pr feedback`): saves a note in your data repo's `feedback/` folder (never
+committed; it can hold client context) and returns at once. A separate agent (`copilot -p`, model
+`T2PR_FEEDBACK_MODEL`, default `gpt-6.1-sol`) then checks the note against the t2pr code: engine or
+data, real or not, a duplicate of an open issue or new. It can only write its decision file. The
+script then acts:
+
+| Decision | Result |
+|---|---|
+| engine, real | a GitHub issue on the t2pr repo (label `feedback`), or a comment on the duplicate |
+| engine, not supported | `rejected`, with the reason in the note |
+| data, real | `data fix proposed`; say "apply FB-…" in a session to apply it after your yes |
+| unclear, invalid, or a client word in the text | `held`: nothing is posted |
+
+Before anything is posted, a script blocks your registered repo names, the tracker site, project
+key and ticket keys, the data folder name, and each line of `feedback/blocklist.txt` (add your
+client's name there). `t2pr` shows one line when notes are held or a data fix waits.
 
 ## Layout
 
