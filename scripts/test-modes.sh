@@ -241,8 +241,10 @@ out=$("$t2pr" update v1.1.0 </dev/null 2>&1) || true
 [ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v1.1.0)" ] && ! has "$out" '•' && ! has "$out" '❓' &&
   ok "update vX.Y.Z: installs that version, no questions, no change list" || bad "update to a version ($out)"
 out=$("$t2pr" update </dev/null 2>&1) || true
-[ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v2.0.0)" ] && has "$out" 'major release' && ! has "$out" 'drop the old layout' &&
+[ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v2.0.0)" ] && has "$out" 'major release' &&
   ok "update: installs the newest release; a major one gets one warning line" || bad "update: newest release ($out)"
+has "$out" '📝 New: drop the old layout.' && [ "$(printf '%s\n' "$out" | grep -c '•')" -eq 0 ] &&
+  ok "update: a short New/Fixed summary from the release titles, no change list" || bad "update summary ($out)"
 refuse "update: an unknown version is refused" "there is no release v9.9.9" "$t2pr" update v9.9.9
 out=$("$t2pr" version 2>&1)
 has "$out" 'v2.0.0 (' && ok "version: shows the release tag" || bad "version: shows the release tag ($out)"
