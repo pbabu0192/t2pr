@@ -24,6 +24,8 @@ usage_text() {
     kickoff <ticket>             start or resume a ticket
     prsum <PR>                   explain a pull request
     t2pr                         where you are and what to do next
+    t2pr feedback "<text>"       tell t2pr what went wrong; a separate agent files it
+    t2pr feedback                your notes and what happened to them
     t2pr mode                    switch old / new (new sessions only)
 
   Update
@@ -45,6 +47,8 @@ usage_options() {
   t2pr install [--yes] [<bin dir>]       default ~/.local/bin
   t2pr mode [old [<workbench>] | new]
   t2pr kickoff|prsum [args]              same as kickoff|prsum [args]
+  t2pr feedback [--type bug|miss|feature|other] "<text>"   save a note; no text: list the notes
+  t2pr feedback retry <FB-id>            check a note again
 EOF
 }
 
@@ -754,6 +758,26 @@ cmd_status() { # where you are, and the one next command
     echo
     echo "🎉 Ready: kickoff <ticket> · prsum <PR> · t2pr update"
   fi
+  fbs=$(engine_scripts)/feedback.sh
+  if root=$(notes_root 2>/dev/null) && [ -x "$fbs" ]; then
+    s=$(T2PR_DATA_ROOT=$root "$fbs" summary 2>/dev/null || true)
+    [ -z "$s" ] || { echo; echo "$s   (t2pr feedback)"; }
+  fi
+}
+
+engine_scripts() { # the engine's scripts/ folder, or this checkout's
+  e=$(cfg engine)
+  [ -x "$e/scripts/drift.sh" ] || e=$(dirname "$(dirname "$(real_path "$0")")")
+  printf '%s\n' "$e/scripts"
+}
+
+notes_root() { # the current mode's notes: the data repo (new) or the old workbench (old)
+  m=$(cfg mode); d=$(cfg data); [ "${m:-old}" = new ] || d=$(cfg old)
+  if [ -z "$d" ]; then
+    [ "${m:-old}" = old ] && [ -z "$(cfg engine)" ] || return 1
+    d=$(dirname "$(engine_scripts)")   # a standalone clone holds its own notes
+  fi
+  printf '%s\n' "$d"
 }
 
 # An old installed copy repairs itself, then runs the engine's version of the same command.
@@ -779,16 +803,10 @@ case $cmd in
   copy-data) cmd_copy_data "$@" ;;
   install) cmd_install "$@" ;;
   update) cmd_update "$@" ;;
-  drift)
-    # Read-only report on the current mode's notes: the data repo (new) or the old workbench (old).
-    e=$(cfg engine)
-    [ -x "$e/scripts/drift.sh" ] || e=$(dirname "$(dirname "$(real_path "$0")")")
-    m=$(cfg mode); d=$(cfg data); [ "${m:-old}" = new ] || d=$(cfg old)
-    if [ -z "$d" ]; then
-      [ "${m:-old}" = old ] && [ -z "$(cfg engine)" ] || die "no data repo set; run: t2pr (it shows the next step)"
-      d=$e   # a standalone clone holds its own notes
-    fi
-    T2PR_DATA_ROOT=$d exec "$e/scripts/drift.sh" "$@"
+  drift|feedback)
+    # Both work on the current mode's notes: the data repo (new) or the old workbench (old).
+    d=$(notes_root) || die "no data repo set; run: t2pr (it shows the next step)"
+    T2PR_DATA_ROOT=$d exec "$(engine_scripts)/$cmd.sh" "$@"
     ;;
   doctor)
     e=$(cfg engine)
