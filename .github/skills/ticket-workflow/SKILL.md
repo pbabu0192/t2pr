@@ -78,7 +78,7 @@ and blocked stops a step names still apply.
    Then fill the Triage table. **Fast-track** only if every row is Yes with a checkable citation
    (file/line, an exact command and its output, or a named test: the `evidence.md` bar). Reasoning
    is not evidence; an uncited row counts as No. Self-classification is unreliable even with
-   citations, so always present the filled table and stop for confirmation. Confirmed: set
+   citations, so always present the rows (one line each) and stop for confirmation. Confirmed: set
    `phase: discover` (light mode), skipping Recon and Grill. Any No, or no confirmation: continue
    to Recon.
 
@@ -109,7 +109,7 @@ and blocked stops a step names still apply.
 
    Complete when the user has chosen an option.
 5. **Grill** (fast-track skips it): go breadth-first on the chosen option. List every open
-   decision in `decisions.md` with a recommended default and show them as one table; the user
+   decision in `decisions.md` with a recommended default and show them as one numbered list; the user
    accepts defaults in bulk. Use
    `grilling` only on the rest, one highest-impact question at a time; update `decisions.md` after
    each answer and keep `open_decisions` aligned.
