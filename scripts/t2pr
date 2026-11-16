@@ -86,7 +86,8 @@ abs() { (CDPATH= cd -- "$1" && pwd); }
 
 marker_get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
 
-# Prints "pid scope task" for each live session marker whose <key> equals <value>.
+# Prints "pid scope task · state" for each live session marker whose <key> equals <value>.
+# state comes from the task's status.yaml; a session without a task (prsum, idea) has none.
 live_sessions() { # <key> <value>
   for f in "$state"/sessions/*; do
     [ -f "$f" ] || continue
@@ -95,8 +96,24 @@ live_sessions() { # <key> <value>
     kill -0 "$pid" 2>/dev/null || continue
     [ "$(marker_get "$f" "$1")" = "$2" ] || continue
     t=$(marker_get "$f" T2PR_TASK_DIR)
-    echo "   • pid $pid ($(marker_get "$f" T2PR_SCOPE))${t:+ $(short_path "$t")}"
+    st=''
+    [ -z "$t" ] || st=$(sed -n 's/^state:[[:space:]]*//p' "$t/status.yaml" 2>/dev/null | tr -d "\"'" | head -n 1)
+    echo "   • pid $pid ($(marker_get "$f" T2PR_SCOPE))${t:+ $(short_path "$t")}${st:+ · $st}"
   done
+}
+
+# t2pr update may run under sessions that wait for the owner: such a session reads no engine
+# file until it is answered, and /restart then loads the new version. A session at work
+# (status.yaml state: in_progress) may be mid-script, so it always blocks the update.
+sessions_wait() { # <session list>: 0 when the owner confirms every session waits at a question
+  case $1 in *'· in_progress'*) return 1 ;; esac
+  [ -t 0 ] || [ "${T2PR_INTERACTIVE:-0}" = 1 ] || return 1
+  step_end
+  echo "  ⏸️  open sessions:"
+  printf '%s\n' "$1"
+  printf '❓ Is each one waiting for your answer at a question (not working)? [y/N] '
+  read -r a || a=n
+  case $a in y|Y|yes) return 0 ;; *) return 1 ;; esac
 }
 
 # Atomic locks (mkdir). A lock whose process is gone is removed.
@@ -315,10 +332,16 @@ cmd_update() { # [vX.Y.Z]: install the newest release, or that version. Running 
   echo "🔄 t2pr update"
   cur_major=$(git -C "$dir" describe --tags --abbrev=0 HEAD 2>/dev/null | sed -n 's/^v\([0-9]*\)\..*/\1/p')
   new_major=$(printf '%s\n' "$target" | sed -n 's/^v\([0-9]*\)\..*/\1/p')
+  idle_ok=1   # sessions waiting at a question may stay open (not for a major release)
   if [ -n "$cur_major" ] && [ "${new_major:-0}" -gt "$cur_major" ]; then
     echo "  ⚠️  $target is a major release: it has breaking changes; read what changed before your next session"
+    idle_ok=0
   fi
+  restart_hint=0
   quiet=1 cmd_engine "$target" --yes
+  if [ "$restart_hint" -eq 1 ]; then
+    next_steps "in each open session, type /restart: it keeps the conversation and loads $target"
+  fi
 }
 
 cmd_version() {
@@ -370,8 +393,16 @@ cmd_engine() {
     lock_take engine 0 || die "a session is starting or another update runs; try again"
     trap 'lock_drop engine' EXIT
     busy=$(live_sessions T2PR_ENGINE_ROOT "$(abs "$dir")")
-    [ -z "$busy" ] || die "sessions run on this engine; stop them or wait:
+    if [ -n "$busy" ]; then
+      if [ "${idle_ok:-0}" = 1 ] && sessions_wait "$busy"; then
+        restart_hint=1
+      else
+        hint="stop them, or wait until each one asks you a question, then run t2pr update again"
+        [ "${idle_ok:-0}" = 1 ] || hint="stop them or wait"
+        die "sessions run on this engine; $hint:
 $busy"
+      fi
+    fi
     [ -z "$(git -C "$dir" status --porcelain)" ] || die "the engine has local changes; it must stay at an approved commit:
 $(git -C "$dir" status --short)"
     if [ "${fetched:-0}" -eq 0 ] && [ -n "$from" ]; then   # t2pr update fetched already
