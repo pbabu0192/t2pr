@@ -133,7 +133,7 @@ t2pr doctor                                         # 6 guided steps: repos, tic
 standalone workbench: see [Standalone workbench](#standalone-workbench-until-t2pr-init).
 
 **Later:** `t2pr update` installs the newest release (`t2pr update v1.6.0` installs that version,
-also to go back). It prints the versions and a link to the release notes. `t2pr help` lists all
+also to go back). It prints the versions, a two-sentence summary and a link to the release notes. `t2pr help` lists all
 commands.
 
 ### How the two modes work
@@ -149,7 +149,10 @@ runs an approved t2pr release (the engine) with a separate data repo that holds 
   unchanged, so its own relative paths still work. You pick the client lines of the old
   `AGENTS.md`; the copy keeps only those. The old workbench is not changed.
 - `t2pr engine` and `t2pr update` refuse while a new-mode session runs, and stop if t2pr adds a
-  skill with the name of a custom skill. They never change the data repo.
+  skill with the name of a custom skill. They never change the data repo. Exception: when no
+  session is at work (`status.yaml` not `in_progress`), `t2pr update` asks whether each one waits
+  for your answer at a question; on yes it updates (not for a major release), then type
+  `/restart` in each session: the conversation stays and the new version loads.
 - A mode change affects new sessions only. Each session keeps its engine and data root
   (`T2PR_ENGINE_ROOT`, `T2PR_DATA_ROOT`, also in its session marker), so `init-task.sh`,
   `status.sh`, `learnings.sh`, the tracker scripts and the guard use the right folder.

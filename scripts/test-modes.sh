@@ -256,6 +256,25 @@ expect "engine: a release tag is accepted" "$t2pr" engine v1.1.0 --yes
 grep -q '^engine_version=v1.1.0 (' "$T2PR_CONFIG_DIR/mode" &&
   ok "engine: records the version" || bad "engine: records the version"
 
+# update while sessions wait at a question: the owner confirms, then /restart
+echo fix >> "$src/README.md" && git -C "$src" commit -qam 'fix: small' && git -C "$src" tag v1.2.0
+sleep 30 & s1=$!
+task=$T2PR_STATE_DIR/task-a && mkdir -p "$task"
+printf 'T2PR_SESSION=1\nT2PR_SCOPE=kickoff\nT2PR_TASK_DIR=%s\nT2PR_ENGINE_ROOT=%s\n' "$task" "$engine" > "$T2PR_STATE_DIR/sessions/$s1"
+printf 'phase: intake\nstate: in_progress\n' > "$task/status.yaml"
+out=$(printf 'y\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) && bad "update: must refuse a working session" ||
+  { has "$out" 'wait until each one asks you a question' && has "$out" '· in_progress' && ok "update: a session at work (in_progress) blocks it, no question" || bad "update in_progress ($out)"; }
+printf 'phase: intake\nstate: "waiting_human"\n' > "$task/status.yaml"
+out=$(printf 'n\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) && bad "update: a no must refuse" ||
+  { has "$out" '· waiting_human' && [ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v1.1.0)" ] && ok "update: the owner says no → nothing changes" || bad "update no ($out)"; }
+out=$("$t2pr" update v1.2.0 </dev/null 2>&1) && bad "update: no terminal must refuse" || ok "update: no terminal to ask → refused"
+out=$(printf 'y\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) &&
+  [ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v1.2.0)" ] && has "$out" 'type /restart' &&
+  ok "update: sessions waiting at a question → installs, then says /restart" || bad "update waiting ($out)"
+out=$(printf 'y\n' | T2PR_INTERACTIVE=1 "$t2pr" update v2.0.0 2>&1) && bad "update: a major release must refuse" ||
+  { has "$out" 'stop them or wait' && ok "update: a major release never runs under open sessions" || bad "update major ($out)"; }
+kill "$s1" 2>/dev/null; wait "$s1" 2>/dev/null || true
+
 mkdir -p "$src/.github/skills/acme-deploy" && echo x > "$src/.github/skills/acme-deploy/SKILL.md"
 git -C "$src" add -A && git -C "$src" commit -qm 'feat: clash'
 refuse "engine update: stops on a skill name clash" "same as your custom skill" "$t2pr" engine "$(git -C "$src" rev-parse HEAD)" --yes
