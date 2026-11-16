@@ -76,7 +76,8 @@ Stop for approval before:
 
 Before asking for an approval, show a concise summary of what is being approved, then ask. Put the
 summary and any options inside the question form itself; chat text written just before the form
-is hidden as long as the form is open.
+is hidden as long as the form is open. The form shows plain text: no tables or headings; one line
+per row, e.g. `❌ AC unambiguous: AC5 cites metrics PROJ-122 lacks`.
 
 Ask grilling questions one at a time.
 
