@@ -23,10 +23,12 @@ dir=$2
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$script_dir/roots.sh"
+. "$script_dir/models.sh"
 root=$data_root
 copilot_bin=${COPILOT_BIN:-copilot}
-model=${PRSUM_MODEL:-claude-opus-5.5}
-effort=${PRSUM_EFFORT:-medium}
+model=${PRSUM_MODEL:-$t2pr_model}
+effort=${PRSUM_EFFORT:-$t2pr_effort}
+check_effort "$effort"
 
 [ -d "$dir" ] && [ -f "$dir/steps.json" ] && [ -f "$dir/context.md" ] || {
   if [ "$action" = resume ]; then

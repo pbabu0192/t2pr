@@ -12,13 +12,14 @@
 set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$script_dir/roots.sh"
+. "$script_dir/models.sh"
 
 fb=$data_root/feedback
 work=$fb/.work
 logs=${T2PR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/t2pr}/feedback
 copilot_bin=${COPILOT_BIN:-copilot}
 gh_bin=${GH_BIN:-gh}
-model=${T2PR_FEEDBACK_MODEL:-gpt-6.1-sol}
+model=${T2PR_FEEDBACK_MODEL:-$t2pr_review_model}
 helper="python3 -I $script_dir/feedback.py"
 
 die() { echo "❌ t2pr feedback: $*" >&2; exit 1; }

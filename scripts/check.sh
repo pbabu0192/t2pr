@@ -25,6 +25,8 @@ required="
 .github/skills/t2pr-feedback/SKILL.md
 .github/skills/feedback-to-ticket/SKILL.md
 scripts/feedback.py
+scripts/models.sh
+scripts/lint-docs.py
 .github/skills/discover/SKILL.md
 .github/skills/discover/HELPERS.md
 templates/options-card.md
@@ -122,7 +124,7 @@ fi
 [ -z "$(grep -E 'COPILOT_(AGENT|SKILL)_DIR|\.copilot/(agents|skills)|WORKBENCH_PATH' "$root/scripts/install.sh" || true)" ] || {
   echo "install.sh must not install or rewrite agents and skills" >&2; exit 1;
 }
-for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh scripts/guard.py scripts/deny-args.sh scripts/session-marker.sh scripts/test-guard.sh scripts/t2pr scripts/test-modes.sh scripts/guard-check.sh scripts/test-delivery-skills.sh scripts/test-install.sh scripts/test-doctor.sh scripts/drift.py scripts/drift.sh scripts/test-drift.sh scripts/feedback.sh scripts/test-feedback.sh install.sh .github/skills/start-work/scripts/new-worktree.sh .github/skills/finish-work/scripts/worktree-status.sh .github/skills/finish-work/scripts/remove-worktree.sh .github/skills/verify-change/scripts/worktree.sh; do
+for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh scripts/guard.py scripts/deny-args.sh scripts/session-marker.sh scripts/test-guard.sh scripts/t2pr scripts/test-modes.sh scripts/guard-check.sh scripts/test-delivery-skills.sh scripts/test-install.sh scripts/test-doctor.sh scripts/drift.py scripts/drift.sh scripts/test-drift.sh scripts/feedback.sh scripts/test-feedback.sh scripts/lint-docs.py install.sh .github/skills/start-work/scripts/new-worktree.sh .github/skills/finish-work/scripts/worktree-status.sh .github/skills/finish-work/scripts/remove-worktree.sh .github/skills/verify-change/scripts/worktree.sh; do
   [ -x "$root/$f" ] || { echo "$f is not executable" >&2; exit 1; }
 done
 "$root/scripts/test-pr-page.sh" >/dev/null || { echo "pr page tests failed" >&2; exit 1; }
@@ -447,6 +449,34 @@ fi
 noarg_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh")
 printf '%s\n' "$noarg_out" | grep -q 'PROJ-997' || {
   echo "start-ticket.sh with no arguments must show status.sh output" >&2
+  exit 1
+}
+
+# Every launcher refuses an unknown effort before it starts anything (defaults: scripts/models.sh).
+for cmd in "start-ticket.sh -e bogus PROJ-1" "pr-explain.sh -e bogus 1" "pr-page.sh start $tmp"; do
+  set +e
+  out=$(PRSUM_EFFORT=bogus COPILOT_BIN=false sh -c "\"$tmp/scripts/\"$cmd" 2>&1); code=$?
+  set -e
+  [ "$code" = 2 ] && printf '%s\n' "$out" | grep -q 'invalid effort: bogus' || {
+    echo "$cmd: must exit 2 with 'invalid effort' (exit $code: $out)" >&2
+    exit 1
+  }
+done
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -e xhigh -x "an idea" 2>&1 | grep -q -- '--reasoning-effort xhigh' || {
+  echo "start-ticket.sh must pass a valid effort to copilot" >&2
+  exit 1
+}
+
+# Doc lint: lifecycle step counts and table columns, and proof that it catches both.
+python3 -I "$root/scripts/lint-docs.py" "$root" || { echo "doc lint failed" >&2; exit 1; }
+mkdir -p "$tmp/lint/.github/skills/ticket-workflow"
+cp "$root/.github/skills/ticket-workflow/SKILL.md" "$tmp/lint/.github/skills/ticket-workflow/"
+printf 'Eleven phases.\n\n| a | b |\n|---|---|---|\n\n```\n| x |\n|---|---|\n```\n' > "$tmp/lint/README.md"
+lint_out=$(python3 -I "$root/scripts/lint-docs.py" "$tmp/lint") && { echo "doc lint must fail on a bad README" >&2; exit 1; }
+[ "$(printf '%s\n' "$lint_out" | wc -l | tr -d ' ')" = 2 ] &&
+  printf '%s\n' "$lint_out" | grep -q "README.md:1: says 'Eleven phases'" &&
+  printf '%s\n' "$lint_out" | grep -q 'README.md:3: table header has 2 cells, separator 3' || {
+  echo "doc lint must report the count and the table, not the fenced table: $lint_out" >&2
   exit 1
 }
 
