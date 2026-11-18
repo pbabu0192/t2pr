@@ -8,13 +8,15 @@ usage() {
   echo '  PR            URL, owner/repo#123, or a number (cwd origin, else pick a registered repo)' >&2
   echo '  1|2           walkthrough (default), or full learn with a saved note' >&2
   echo "  -m, --model   default $model" >&2
-  echo "  -e, --effort  default $effort" >&2
+  echo "  -e, --effort  default $effort; one of: $t2pr_efforts" >&2
   echo '  --resume      start an answer-only builder on the existing review page' >&2
   exit 2
 }
 
-model=claude-opus-5.5
-effort=medium
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$script_dir/models.sh"
+model=$t2pr_model
+effort=$t2pr_effort
 resume=0
 
 while [ "$#" -gt 0 ]; do
@@ -29,8 +31,8 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ "$#" -ge 1 ] || usage
+check_effort "$effort"
 
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$script_dir/roots.sh"
 root=$data_root
 registry=$root/repositories.local.yaml

@@ -34,6 +34,12 @@ narrow judgement; never broadens scope, mutates the tracker, or makes a product 
 something outside the session, the cross-repo contract is open, or decisions won't fit one session.
 You start it with `/wayfinder`; the map lives in `tasks/<TICKET>/map/`, never the tracker.
 
+**Fog test**: Grill's check, right after its sweep, for a problem too foggy for one session. Any of
+four signs trips it, and the agent proposes Wayfinder. The signs are in `ticket-workflow/SKILL.md`, Grill.
+
+**Fast-track**: a small ticket skips Recon and Grill and runs Discover in light mode. Only when every
+Intake Triage row is Yes with a checkable citation, and you confirm.
+
 **Phase**: where a ticket sits in the twelve-step lifecycle: `shaping`, `intake`, `recon`, `discover`, `grill`,
 `design`, `plan_break`, `approval`, `implementation`, `verification`, `handoff`, `closure`. Stored in
 `status.yaml`. See [`WORKFLOW.md`](WORKFLOW.md) for what each one does.

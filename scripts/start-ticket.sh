@@ -10,15 +10,16 @@ usage() {
   echo >&2
   echo "  -m, --model   default $default_model, or set KICKOFF_MODEL" >&2
   echo "  -e, --effort  default $default_effort, or set KICKOFF_EFFORT" >&2
-  echo "                one of: $valid_efforts" >&2
+  echo "                one of: $t2pr_efforts" >&2
   echo "  -s, --shape   turn the idea into a ticket" >&2
   echo "  -x, --explore investigate the idea, never create a ticket" >&2
   exit 2
 }
 
-default_model=claude-opus-5.5
-default_effort=medium
-valid_efforts='none minimal low medium high xhigh max'
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$script_dir/models.sh"
+default_model=$t2pr_model
+default_effort=$t2pr_effort
 
 model=${KICKOFF_MODEL:-$default_model}
 effort=${KICKOFF_EFFORT:-$default_effort}
@@ -51,16 +52,8 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-case " $valid_efforts " in
-  *" $effort "*) ;;
-  *)
-    echo "invalid effort: $effort" >&2
-    echo "one of: $valid_efforts" >&2
-    exit 2
-    ;;
-esac
+check_effort "$effort"
 
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$script_dir/roots.sh"
 root=$data_root
 

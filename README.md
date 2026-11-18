@@ -200,7 +200,7 @@ must follow Conventional Commits; CI (`.github/workflows/ci.yml`) checks the tit
 | `kickoff` | Every open ticket in one table, `waiting_human` and `blocked` first (runs `scripts/status.sh`, no model call) |
 | `kickoff PROJ-123 example-service` | Start or resume a ticket. Drop the repo name inside its clone (read from `origin`); use `unknown` if ownership is open, Recon records it |
 | `kickoff <ticket URL>` / `kickoff '#123'` | A Jira link or GitHub issue number/URL works as well as a key |
-| `kickoff -m <model> -e high PROJ-123` | Override model/effort; defaults in `start-ticket.sh`, or set `KICKOFF_MODEL`, `KICKOFF_EFFORT` |
+| `kickoff -m <model> -e high PROJ-123` | Override model/effort; defaults for every launcher in `scripts/models.sh`, or set `KICKOFF_MODEL`, `KICKOFF_EFFORT` |
 | `kickoff -s "<idea>"` | Shape an idea into a ticket in `proposals/<slug>/` |
 | `kickoff -x "<idea>"` | Explore an idea, research doc and verdict, no ticket; runs Discover |
 | `/discover <problem>` (in any session) | Every viable option from 7 fixed places, as an options card you choose from |
@@ -236,7 +236,7 @@ CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code lea
 
 **Feedback** (`t2pr feedback`): saves a note in your data repo's `feedback/` folder (never
 committed; it can hold client context) and returns at once. A separate agent (`copilot -p`, model
-`T2PR_FEEDBACK_MODEL`, default `gpt-6.1-sol`) then checks the note against the t2pr code: engine or
+`T2PR_FEEDBACK_MODEL`, default the review model in `scripts/models.sh`) then checks the note against the t2pr code: engine or
 data, real or not, a duplicate of an open issue or new. It can only write its decision file. The
 script then acts:
 
