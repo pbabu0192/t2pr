@@ -24,8 +24,27 @@ jobs:
         with:
           node-version: 22
       - name: semantic-release (tag vX.Y.Z + release notes)
+        id: release
+        continue-on-error: true # the next step decides
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           npm install --no-save --no-package-lock semantic-release@24.2.0 conventional-changelog-conventionalcommits@8.0.0
           npx --no-install semantic-release
+      # GitHub sometimes rejects the refs/notes push ("remote rejected ... (failed)") after the tag
+      # push worked; semantic-release then stops before the GitHub Release, and a rerun sees the
+      # tag and does nothing. Finish the release from the tag (one squash commit = one release).
+      - name: Finish a release whose notes push failed
+        if: steps.release.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch -q --tags origin
+          tag=$(git tag --points-at HEAD -l 'v[0-9]*' | sort -V | tail -n 1)
+          [ -n "$tag" ] || { echo "no tag at HEAD: the release itself failed"; exit 1; }
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already has a release"; exit 0; fi
+          subject=$(git log -1 --format=%s HEAD)
+          case $subject in feat*) h=Features ;; fix*|perf*) h="Bug Fixes" ;; *) h=Changes ;; esac
+          printf '### %s\n\n* %s (%s)\n' "$h" "$subject" "$(git rev-parse --short HEAD)" > notes.md
+          gh release create "$tag" --verify-tag --title "$tag" --notes-file notes.md
+          echo "::warning::$tag: notes push failed; release created from the tag"
