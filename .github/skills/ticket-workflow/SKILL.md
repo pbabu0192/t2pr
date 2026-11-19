@@ -188,11 +188,8 @@ and blocked stops a step names still apply.
 11. **Handoff**: report changed files, known limitations and one suggested commit message.
     - PR title and description: fill the owning repo's PR template
       (`.github/PULL_REQUEST_TEMPLATE.md` or `.github/PULL_REQUEST_TEMPLATE/`) section by section;
-      free-form only when none exists. Hand it over as one `gh pr create` command that runs from
-      any folder: `--repo <owner/repo>`, `--base`, `--head`, and the filled template inline with
-      `--body "$(cat <<'EOF' ... EOF)"`, not a temp file.
-    - The user commits, pushes and runs the `gh pr create` command; sessions deny PR creation
-      and merge (`scripts/deny.txt`).
+      free-form only when none exists. On the user's yes: commit, push, then `gh pr create
+      --repo <owner/repo> --base --head` with the body inline; each stops at Copilot's prompt.
     - Reply to PR review comments like a teammate: one or two casual lines, no headings, code
       blocks or evidence dumps.
     - Once a PR exists, watch it per [PR-WATCH.md](PR-WATCH.md).

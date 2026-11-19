@@ -93,7 +93,7 @@ flowchart TD
     subgraph delivery ["DELIVERY: code changes now"]
         implement["9 · Implement\nfresh worktree, approved slices only\n📄 status.yaml (branch)"]
         verify["10 · Verify\nsmallest checks + verify-change\n📄 handoff.md (started)"]
-        handoff["11 · Handoff\nchanged files + commit message\nyou commit and push\n📄 handoff.md (final)"]
+        handoff["11 · Handoff\ncommit, push, PR\nafter your yes\n📄 handoff.md (final)"]
         close["12 · Close 🛑\nafter it lands: retro, learning,\nteardown only on approval\n📄 learning.md"]
 
         implement -- "plan doesn't hold" --> design
@@ -312,12 +312,13 @@ owner, date pulled and how to regenerate for everything gathered, so staleness i
 
 | Layer | What it does |
 |---|---|
-| Deny list | One file, `scripts/deny.txt`. `kickoff` and `prsum` start Copilot with `--allow-all` and print a warning; the launchers turn every line into a `--deny-tool` rule. Ticket sessions deny `git commit/push/merge`, `git reset --hard`, `git clean -f`, `git branch -D`, `git checkout .`/`restore .`, PR close/edit/review/merge/create, issue create/close/edit, Jira work item create/edit/transition/delete, repo delete, workflow run, secret set/delete. `prsum` and its page builder are read-only: they also deny checkout, switch, fetch, pull and PR comment |
-| Guard hook | `scripts/guard.py`, installed by `install.sh` as a user-level Copilot `preToolUse` hook (`~/.copilot/hooks/t2pr-guard.json`). In t2pr sessions only (the launchers write a session marker) it enforces the same list against wrapped forms (`sh -c`, `$(…)`, `git -C`, `env …`, absolute paths), blocks `gh api` writes except PR comments, thread replies and thread resolves (ticket sessions only), and blocks `git worktree add` without `approvals.implementation` and `git worktree remove` without `approvals.teardown` in `status.yaml`. Other Copilot sessions are untouched. It checks that an approval is recorded, not who recorded it |
+| Deny list | One file, `scripts/deny.txt`. `kickoff` and `prsum` start Copilot with `--allow-all` and print a warning; the launchers turn every deny line into a `--deny-tool` rule. Ticket sessions deny `git merge`, `git reset --hard`, `git clean -f`, `git branch -D`, `git checkout .`/`restore .`, PR close/edit, issue create/close/edit, Jira work item create/edit/transition/delete, repo delete, workflow run, secret set/delete. `prsum` and its page builder are read-only: they also deny commit, push, checkout, switch, fetch, pull and PR create/review/merge/comment. Lines marked `ask` are not denied; the guard hook asks you first (below) |
+| Guard hook | `scripts/guard.py`, installed by `install.sh` as a user-level Copilot `preToolUse` hook (`~/.copilot/hooks/t2pr-guard.json`). In t2pr sessions only (the launchers write a session marker) it enforces the same list against wrapped forms (`sh -c`, `$(…)`, `git -C`, `env …`, absolute paths), blocks force pushes and branch deletes, blocks `gh api` writes except PR comments, thread replies and thread resolves (ticket sessions only, and they ask), and blocks `git worktree add` without `approvals.implementation` and `git worktree remove` without `approvals.teardown` in `status.yaml`. Other Copilot sessions are untouched. It checks that an approval is recorded, not who recorded it |
+| Ask first | In ticket sessions, `git commit`/`push`, `gh pr create/review/merge/comment` and PR thread replies/resolves run only after your yes at Copilot's permission prompt (the guard answers `ask`). Exception: commit and push in the data repo run without a prompt, because you approved the knowledge lines in the capture form; the command must name the data repo (`git -C <data repo>` or `cd <data repo> &&`), with no `-c` options, variables or nested repo. Force pushes and branch deletes (also through `git -c remote.*.push`) are always denied. Without the guard hook installed, the launchers deny these commands instead. Skill scripts cannot show the prompt, so `guard-check.sh` refuses `ask` commands |
 | Filesystem | `--add-dir` gives full read/write to `repos_root`, `worktrees_root` and scratch dirs (no read-only mode exists). Main clones are never edited, only worktrees; that is a behavioural rule, not a permission boundary |
-| Human gates | Stop before: freezing scope and plan; creating or updating tracker issues; starting implementation; changing the owning repo; deleting a worktree. Tracker writes and PR creation are denied: after your approval the agent gives you the exact command to run |
+| Human gates | Stop before: freezing scope and plan; creating or updating tracker issues; starting implementation; changing the owning repo; deleting a worktree. Tracker writes are denied: after your approval the agent gives you the exact command to run. PR create, approve and merge ask you first |
 | Ownership | Implements only in the owning repo; other repos get a `cross-repo-handoff.md` for a fresh session there |
-| Git | Never commits or pushes (denied). You get one suggested commit message and the `gh pr create` command. PR comments, review-thread replies and resolves are allowed in ticket sessions, for PR watch |
+| Git | Commits, pushes and PR actions ask you first (see Ask first); never force-pushes or deletes a remote branch. Knowledge lines you approve are committed and pushed to the data repo |
 | Subagents | One bounded question each; return evidence, never broaden scope, mutate the tracker or make product decisions |
 | Notifications | On `waiting_human`/`blocked`: macOS notification (`osascript`; skipped elsewhere), plus an in-pane `herdr` cue when `$HERDR_ENV` is set |
 | Data | `tasks/`, `proposals/`, `prs/`, `verify-change/`, `repositories.local.yaml` stay local. Keep credentials out. Store ticket text, code excerpts and internal links only where your organisation allows; never send them to third-party services without approval |
@@ -328,7 +329,9 @@ Use `/remote` when a session must stay reachable from GitHub web or mobile.
 
 Every session should leave the workbench knowing more about your systems. Before its final
 message, the agent proposes reusable findings (a command that worked, where a config or owner
-lives, a dead end) as exact lines for a named page; it writes only what you approve. Rules:
+lives, a dead end) as exact lines for a named page; it writes only what you approve, then commits
+and pushes the data repo. A lesson about t2pr itself becomes a `priority: high` issue through
+`t2pr feedback --priority high`, with the same client-data check. Rules:
 [`AGENTS.md`](AGENTS.md) "Knowledge capture"; page bar and load order: your data repo's `INDEX.md`
 (example: [`examples/workbench/INDEX.md`](examples/workbench/INDEX.md)).
 

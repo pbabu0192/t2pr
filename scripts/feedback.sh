@@ -1,6 +1,7 @@
 #!/bin/sh
 # t2pr feedback: save one line about t2pr; a separate agent checks it in the background.
-#   feedback.sh [--type T] [--where W] [--expected E] [--evidence P] <text>   save a note
+#   feedback.sh [--type T] [--priority high|medium|low] [--where W] [--expected E] [--evidence P] <text>
+#                                     save a note; --priority labels the issue "priority: <p>"
 #   feedback.sh                       list the notes and their status
 #   feedback.sh retry <FB-id>         check a note again (foreground)
 #   feedback.sh set-status <FB-id> <data fix applied|dropped>
@@ -99,11 +100,12 @@ cmd_list() {
 }
 
 cmd_add() {
-  type=other where='' expected='' evidence=''
+  type=other where='' expected='' evidence='' priority=''
   while [ "$#" -gt 0 ]; do
     case $1 in
       --type) type=${2:?}; shift 2 ;;
       --where) where=${2:?}; shift 2 ;;
+      --priority) priority=${2:?}; shift 2 ;;
       --expected) expected=${2:?}; shift 2 ;;
       --evidence) evidence=${2:?}; shift 2 ;;
       --) shift; break ;;
@@ -114,6 +116,7 @@ cmd_add() {
   text=$(printf '%s' "$*" | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')
   [ -n "$text" ] || die "say what happened: t2pr feedback \"<text>\""
   case $type in bug|feature|miss|other) ;; *) die "type must be bug, feature, miss or other" ;; esac
+  case $priority in ""|high|medium|low) ;; *) die "priority must be high, medium or low" ;; esac
   mkdir -p "$fb" "$work"
   ignore_folder
   day=$(date +%Y%m%d) i=1
@@ -123,11 +126,14 @@ cmd_add() {
     i=$((i + 1))
   done
   title=$(printf '%s' "$text" | cut -c1-70)
+  prio_line=''
+  [ -z "$priority" ] || prio_line="Priority: $priority
+"
   cat > "$fb/$id.md" <<EOF
 # $id: $title
 
 Type: $type
-When: $(date '+%Y-%m-%d %H:%M')
+${prio_line}When: $(date '+%Y-%m-%d %H:%M')
 Where: ${where:-unknown}
 What happened: $text
 Expected: ${expected:-unknown}
@@ -210,7 +216,13 @@ gh: $(cat "$d/err")"
   label=enhancement
   [ "$type" != bug ] || label=bug
   "$gh_bin" label create feedback -R "$repo" --color ededed --description "Saved with t2pr feedback" >/dev/null 2>&1 || true
-  if url=$("$gh_bin" issue create -R "$repo" --title "$(cat "$d/title")" --body-file "$d/post" --label feedback --label "$label" 2>"$d/err"); then
+  prio=$(field "$note" Priority)
+  set -- --label feedback --label "$label"
+  if [ -n "$prio" ]; then
+    "$gh_bin" label create "priority: $prio" -R "$repo" --color ededed >/dev/null 2>&1 || true
+    set -- "$@" --label "priority: $prio"
+  fi
+  if url=$("$gh_bin" issue create -R "$repo" --title "$(cat "$d/title")" --body-file "$d/post" "$@" 2>"$d/err"); then
     finish "$note" "created #${url##*/}" "$check
 Issue: $url"
   else
