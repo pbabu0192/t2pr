@@ -6,11 +6,10 @@ belongs only in the repository that owns it.
 ## Start
 
 For tracker-led work (Jira or GitHub Issues), load the `ticket-workflow` skill before acting. Use
-`tasks/<TICKET>/<REPO>/status.yaml` as the resume point. If the task directory does not exist, run
-`scripts/init-task.sh`. When there is an idea but no ticket key, start at the skill's shaping steps
-and work in `proposals/<slug>/proposal.md`. Read `repositories.local.yaml` when resolving repository
-ownership, paths and related repositories. If the prompt gives a `t2pr engine:` path, `scripts/`,
-`templates/` and `.github/` are there; all other paths are in the workbench checkout.
+`tasks/<TICKET>/<REPO>/status.yaml` as the resume point. With an idea but no ticket key, start at
+the skill's shaping steps. Read `repositories.local.yaml` when resolving repository ownership, paths
+and related repositories. If the prompt gives a `t2pr engine:` path, `scripts/`, `templates/` and
+`.github/` are there; all other paths are in the workbench checkout.
 
 For workbench improvements, capture each new idea, bug or relevant announcement as an issue in
 this workbench's own repository, using `.github/ISSUE_TEMPLATE/`; keep unresolved points open for a
@@ -43,8 +42,6 @@ them. Human-facing exceptions: `learning.md` and `proposal.md`'s Draft section.
 
 ## Knowledge capture
 
-Every session, ticket or not, should leave the workbench knowing more about your team's systems.
-
 - Note findings that would stop a future session repeating work: a query or command that worked,
   where a config or owner lives, how a system or environment behaves, a dead end.
 - Before the final message of the work, propose them in one `ask_user` form: target page (via
@@ -61,9 +58,8 @@ Every session, ticket or not, should leave the workbench knowing more about your
 ## Scope and context
 
 Push for YAGNI: prefer the smallest solution that solves the stated problem over speculative
-abstraction, dependencies or configuration. Keep context small too, load only what a step needs
-from `INDEX.md`, quote or grep instead of dumping whole documents, and avoid re-reading files
-already open in the conversation.
+abstraction, dependencies or configuration. Keep context small too: quote or grep instead of
+dumping whole documents, and avoid re-reading files already open in the conversation.
 
 ## Human gates
 
@@ -91,18 +87,14 @@ Ask grilling questions one at a time.
 
 ## Execution
 
-- Start implementation in a worktree owned by the target application repository.
 - Give subagents one bounded objective, expected evidence and a stop condition.
-- Models: plan and implement on the session model (default: latest strongest model). Run reviews,
-  verify-change lanes, plan breakers, challengers and research-result checks on a second model
-  family (default: `scripts/models.sh`).
+- Plan and implement on the session model; run reviews, verify-change, plan breakers, challengers
+  and research checks on a second model family (default: `scripts/models.sh`).
 - Keep ticket records in this workbench, not application repositories.
 - Commit, push, PR create/review/merge and PR replies/resolves stop at Copilot's permission
   prompt; run them only after the user's yes. Never force-push.
 - Before handing over or creating a PR, re-read `ticket-workflow`'s Handoff step and
   `.github/skills/ticket-workflow/PR-WATCH.md`, then start the watch.
-- Mark work `handed_off` after verification. Teardown is a separate user-approved action after the
-  work has landed.
 
 ## Data handling
 
