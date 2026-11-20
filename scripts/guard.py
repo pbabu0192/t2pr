@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """t2pr guard: a Copilot CLI preToolUse hook that enforces scripts/deny.txt and the approval gates.
 
+Three answers: allow (exit 0, no output); ask (exit 0, permissionDecision "ask": Copilot asks the
+owner before it runs the command); deny (exit 2).
+
 It acts only in t2pr sessions: T2PR_SESSION=1, set by the launchers, read from the hook's own
 environment or from a session marker on a parent process id. Outside t2pr it
 allows everything.
@@ -8,14 +11,20 @@ allows everything.
 Blocks, for the session's scope (T2PR_SCOPE: kickoff | prsum):
 - every deny.txt pattern, also when wrapped: sh/bash -c '...', $(...), `...`, env/nohup/timeout/
   sudo/xargs prefixes, absolute paths (/usr/bin/git), git global options (git -C dir, git -c k=v);
-- `gh api` writes (-X other than GET, -f/-F fields, --input, GraphQL mutations), except in kickoff
-  scope: PR thread replies, thread resolve/unresolve and PR/issue comments;
+- `gh api` writes (-X other than GET, -f/-F fields, --input, GraphQL mutations); in kickoff scope,
+  PR thread replies, thread resolve/unresolve and PR/issue comments ask the owner instead;
+- force pushes and branch deletes (git push --force, -f, +refspec, --delete, :branch, --mirror).
+
+Asks the owner, in kickoff scope: every deny.txt `ask` line (commit, push, PR create, review, merge,
+comment), except `git commit` and `git push` in the data repo (T2PR_DATA_ROOT when it is not the
+engine): those are allowed, because the owner approved the knowledge lines in the capture form.
 - `git worktree add` unless approvals.implementation.approved is true, and `git worktree remove`
   unless approvals.teardown.approved is true, in $T2PR_TASK_DIR/status.yaml.
 
 Input: the hook JSON on stdin (camelCase toolName/toolArgs or PascalCase tool_name/tool_input).
 Deny: prints {"permissionDecision": "deny", "permissionDecisionReason": ...}, the reason on
-stderr, and exits 2. Allow: exits 0 with no output. Must stay fast: a hook timeout fails open.
+stderr, and exits 2. Ask: the same JSON with "ask", exit 0. Allow: exits 0 with no output.
+Must stay fast: a hook timeout fails open.
 """
 import json
 import os
@@ -27,7 +36,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DENY_FILE = ROOT / "scripts" / "deny.txt"
-KEYS = ("T2PR_SESSION", "T2PR_SCOPE", "T2PR_TASK_DIR")
+KEYS = ("T2PR_SESSION", "T2PR_SCOPE", "T2PR_TASK_DIR", "T2PR_ENGINE_ROOT", "T2PR_DATA_ROOT")
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 WRAPPERS = {"env", "nohup", "sudo", "command", "exec", "time", "nice", "timeout", "xargs", "stdbuf"}
 ALLOWED_MUTATIONS = {"addPullRequestReviewThreadReply", "resolveReviewThread", "unresolveReviewThread"}
@@ -90,9 +99,11 @@ def session():
 
 # --- command parsing -------------------------------------------------------------------------
 
-def split_top(cmd):
-    """Split on unquoted ; & | && || and newlines. Returns the pieces and every $(...)/`...` body."""
+def split_top(cmd, seps=None):
+    """Split on unquoted ; & | && || and newlines. Returns the pieces and every $(...)/`...` body.
+    With a list as seps, appends (operator before, operator after) for each returned piece."""
     parts, subs, cur, i, quote = [], [], "", 0, ""
+    ops = []
     while i < len(cmd):
         c = cmd[i]
         if quote:
@@ -116,10 +127,20 @@ def split_top(cmd):
             j = len(cmd) if j < 0 else j
             subs.append(cmd[i + 1:j]); i = j + 1; continue
         if c in ";&|\n":
-            parts.append(cur); cur = ""; i += 1; continue
+            op = cmd[i:i + 2] if cmd.startswith(("&&", "||"), i) else c
+            parts.append(cur); ops.append(op); cur = ""; i += len(op); continue
         cur += c; i += 1
-    parts.append(cur)
-    return [p for p in parts if p.strip()], subs
+    parts.append(cur); ops.append("")
+    kept, before = [], ""
+    for part, after in zip(parts, ops):
+        if part.strip():
+            kept.append(part)
+            if seps is not None:
+                seps.append((before, after))
+            before = after
+        elif after:
+            before = after
+    return kept, subs
 
 
 def matching_paren(s, open_idx):
@@ -134,12 +155,16 @@ def matching_paren(s, open_idx):
     return len(s)
 
 
-def strip_wrappers(argv):
+def strip_wrappers(argv, assigned=None):
     while argv:
         head = os.path.basename(argv[0])
         if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", argv[0]):
+            if assigned is not None:
+                assigned.append(argv[0])
             argv = argv[1:]
         elif head in WRAPPERS:
+            if assigned is not None and head == "env":
+                assigned.append("env")
             argv = argv[1:]
             while argv and (argv[0].startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", argv[0])
                             or (head == "timeout" and re.match(r"^\d", argv[0]))):
@@ -150,58 +175,97 @@ def strip_wrappers(argv):
     return argv
 
 
-GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
+GIT_SAFE_OPTS = {"-C", "-c", "--no-pager", "--paginate", "-p", "-P", "--no-replace-objects",
+                 "--literal-pathspecs", "--no-optional-locks"}
 
 
-def normalise(argv):
+def chdir(cwd, target):
+    """The folder after `cd target` from cwd; None when it cannot be known."""
+    if cwd is None or target is None or "$" in target or "`" in target:
+        return None
+    path = pathlib.Path(os.path.expanduser(target))
+    if not path.is_absolute():
+        if not cwd:
+            return None
+        path = pathlib.Path(cwd) / path
+    return str(path)
+
+
+def normalise(argv, cwd):
+    """(argv without git global options, the folder it acts on or None, git -c values)."""
     argv = list(argv)
     argv[0] = os.path.basename(argv[0])
+    config = []
     if argv[0] == "git":
         rest, out = argv[1:], ["git"]
         while rest and rest[0].startswith("-"):
             opt = rest.pop(0)
             if opt in GIT_OPTS_WITH_VALUE and rest:
-                rest.pop(0)
-        return out + rest
-    return argv
+                opt, value = opt, rest.pop(0)
+            elif opt[:2] in ("-C", "-c") and len(opt) > 2:
+                opt, value = opt[:2], opt[2:]
+            elif "=" in opt and opt.startswith("--"):
+                opt, value = opt.split("=", 1)
+            else:
+                value = None
+            if opt == "-C":
+                cwd = chdir(cwd, value)
+            elif opt == "-c":
+                config.append(value or "")
+            elif opt not in GIT_SAFE_OPTS:
+                cwd = None  # --git-dir, --work-tree, --config-env, --bare, ...: folder unknown
+        return out + rest, cwd, config
+    return argv, cwd, config
 
 
-def commands(cmd, depth=0):
-    """Every simple command in cmd, as a normalised argv, including nested shells."""
+KEEPS_CD = ("", ";", "&&", "\n")
+
+
+def commands(cmd, cwd="", depth=0):
+    """Every simple command in cmd as (normalised argv, folder or None, git -c values, assigned),
+    including nested shells. The folder starts as cwd and changes with a `cd` that the shell keeps:
+    not in a pipe, not after || or &. assigned: variables or env set on that command."""
     if depth > 5:
         return []
-    out = []
-    parts, subs = split_top(cmd)
+    out, seps = [], []
+    parts, subs = split_top(cmd, seps)
     for sub in subs:
-        out += commands(sub, depth + 1)
-    for part in parts:
+        out += commands(sub, None, depth + 1)
+    for part, (before, after) in zip(parts, seps):
         try:
             argv = shlex.split(part, comments=True)
         except ValueError:
             argv = part.split()
-        argv = strip_wrappers(argv)
+        assigned = []
+        argv = strip_wrappers(argv, assigned)
         if not argv:
+            continue
+        if argv[0] in ("cd", "pushd"):
+            target = chdir(cwd, argv[1] if len(argv) > 1 else "~")
+            kept = before in KEEPS_CD and after in KEEPS_CD and not assigned
+            cwd = target if kept and target and os.path.isdir(target) else None
             continue
         if os.path.basename(argv[0]) in SHELLS:
             script = next((argv[i + 1] for i, a in enumerate(argv[:-1])
                            if a.startswith("-") and not a.startswith("--") and "c" in a), None)
             if script is not None:
-                out += commands(script, depth + 1)
+                out += commands(script, cwd, depth + 1)
                 continue
-        out.append(normalise(argv))
+        out.append(normalise(argv, cwd) + (assigned,))
     return out
 
 
 # --- rules -----------------------------------------------------------------------------------
 
-def deny_patterns(scope):
+def deny_patterns(*scopes):
     pats = []
     for line in DENY_FILE.read_text().splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         s, pattern = line.split(None, 1)
-        if s in ("all", scope):
+        if s in scopes:
             prefix = pattern.endswith(":*")
             pats.append((shlex.split(pattern[:-2] if prefix else pattern), prefix, pattern))
     return pats
@@ -222,11 +286,18 @@ def gh_api_write(argv, cwd):
             method = a.split("=", 1)[1].upper(); i += 1; continue
         if a.startswith("-X") and len(a) > 2:
             method = a[2:].upper(); i += 1; continue
+        value = None
         if a in ("-f", "-F", "--field", "--raw-field") and i + 1 < len(argv):
+            value, step = argv[i + 1], 2
+        elif a[:2] in ("-f", "-F") and len(a) > 2 and not a.startswith("--"):
+            value, step = a[2:], 1
+        elif a.startswith(("--field=", "--raw-field=")):
+            value, step = a.split("=", 1)[1], 1
+        if value is not None:
             fields = True
-            if argv[i + 1].startswith("query="):
-                query_texts.append(read_value(argv[i + 1][6:], cwd))
-            i += 2; continue
+            if value.startswith("query="):
+                query_texts.append(read_value(value[6:], cwd))
+            i += step; continue
         if a == "--input":
             fields = True; i += 2; continue
         if a in ("-H", "--header", "--jq", "-q", "--template", "-t", "--hostname", "--cache") and i + 1 < len(argv):
@@ -289,26 +360,77 @@ def approved(task_dir, key):
     return False
 
 
+def rewrites_history(argv, config=()):
+    """git push that force-pushes or deletes a remote branch, also through git -c push settings."""
+    if argv[:2] != ["git", "push"]:
+        return False
+    if any(c.lower().startswith(("remote.", "push.", "branch.")) for c in config):
+        return True
+    for a in argv[2:]:
+        if a in ("--delete", "--mirror", "--prune") or a.startswith("--force"):
+            return True
+        if re.match(r"^-[a-zA-Z]*[fd]", a):
+            return True
+        if not a.startswith("-") and (a.startswith(("+", ":")) or ":+" in a):
+            return True
+    return False
+
+
+def in_data_repo(path, root):
+    """True when path (symlinks resolved) is in the data repo itself, not in a repo nested in it."""
+    if not path or not root:
+        return False
+    path, root = pathlib.Path(os.path.realpath(path)), pathlib.Path(os.path.realpath(root))
+    if path != root and root not in path.parents:
+        return False
+    for folder in [path, *path.parents]:
+        if (folder / ".git").exists():
+            return folder == root
+        if folder == root:
+            return False
+    return False
+
+
 def check(cmd, env, cwd):
+    """None to allow, or (decision, reason) with decision "deny" or "ask"."""
     scope = env.get("T2PR_SCOPE", "kickoff")
     task_dir = env.get("T2PR_TASK_DIR", "")
-    pats = deny_patterns(scope)
-    for argv in commands(cmd):
-        for words, prefix, raw in pats:
+    data = env.get("T2PR_DATA_ROOT", "")
+    data = data if data and data != env.get("T2PR_ENGINE_ROOT", "") else ""
+    deny = deny_patterns("all", scope)
+    ask = deny_patterns("ask") if scope == "kickoff" else []
+    asks = []
+    # The data-repo exception needs the folder named in the command itself (git -C, cd ... &&):
+    # the hook's cwd is the session folder, not the shell's current folder.
+    for argv, where, config, assigned in commands(cmd, ""):
+        shown = " ".join(argv)
+        for words, prefix, raw in deny:
             if matches(argv, words, prefix):
-                return f"t2pr guard: '{' '.join(argv)}' is denied ({raw}, scope {scope}). " \
-                       "If the user approved it, give them the exact command to run."
+                return "deny", f"t2pr guard: '{shown}' is denied ({raw}, scope {scope}). " \
+                               "If the user approved it, give them the exact command to run."
+        if rewrites_history(argv, config):
+            return "deny", f"t2pr guard: '{shown}' force-pushes or deletes a branch; t2pr never does that."
         if argv[:2] == ["gh", "api"]:
             write, allowed = gh_api_write(argv, cwd)
             if write and (scope == "prsum" or not allowed):
-                return f"t2pr guard: '{' '.join(argv)}' writes through the GitHub API (scope {scope}). " \
-                       "Only PR comments, thread replies and thread resolves are allowed in ticket sessions."
+                return "deny", f"t2pr guard: '{shown}' writes through the GitHub API (scope {scope}). " \
+                               "Only PR comments, thread replies and thread resolves, with the owner's permission."
+            if write:
+                asks.append(shown)
         if argv[:3] == ["git", "worktree", "add"] and not approved(task_dir, "implementation"):
-            return "t2pr guard: implementation is not approved in status.yaml " \
-                   "(approvals.implementation.approved). Ask the user to approve the plan first."
+            return "deny", "t2pr guard: implementation is not approved in status.yaml " \
+                           "(approvals.implementation.approved). Ask the user to approve the plan first."
         if argv[:3] == ["git", "worktree", "remove"] and not approved(task_dir, "teardown"):
-            return "t2pr guard: worktree teardown is not approved in status.yaml " \
-                   "(approvals.teardown.approved). Ask the user before removing a worktree."
+            return "deny", "t2pr guard: worktree teardown is not approved in status.yaml " \
+                           "(approvals.teardown.approved). Ask the user before removing a worktree."
+        if argv[:2] in (["git", "commit"], ["git", "push"]) and not config and not assigned \
+                and in_data_repo(where, data):
+            continue  # knowledge lines the owner approved in the capture form
+        if any(matches(argv, words, prefix) for words, prefix, _ in ask):
+            asks.append(shown)
+    if asks:
+        return "ask", "t2pr: needs your permission: " + "; ".join(asks) + \
+            (f". Data repo commits and pushes need no prompt: git -C {data} ..." if data else "")
     return None
 
 
@@ -330,14 +452,15 @@ def main():
         cmd = args.get("command") if isinstance(args, dict) else None
         if not isinstance(cmd, str) or not cmd.strip():
             return 0
-        reason = check(cmd, env, data.get("cwd", ""))
+        result = check(cmd, env, data.get("cwd", ""))
     except Exception as e:  # inside a t2pr session, fail closed
-        reason = f"t2pr guard error: {e}"
-    if reason:
-        print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": reason}))
-        print(reason, file=sys.stderr)
-        return 2
-    return 0
+        result = ("deny", f"t2pr guard error: {e}")
+    if not result:
+        return 0
+    decision, reason = result
+    print(json.dumps({"permissionDecision": decision, "permissionDecisionReason": reason}))
+    print(reason, file=sys.stderr)
+    return 2 if decision == "deny" else 0
 
 
 if __name__ == "__main__":

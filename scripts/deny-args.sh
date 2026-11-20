@@ -10,11 +10,21 @@ set -eu
 case $1 in kickoff|prsum) ;; *) echo "unknown scope: $1" >&2; exit 2 ;; esac
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-awk -v scope="$1" '
+# `ask` lines need the guard hook to show Copilot's permission prompt. Without the hook they are
+# denied, so a machine that never ran `t2pr doctor` stays as strict as before.
+hook=${COPILOT_HOME:-$HOME/.copilot}/hooks/t2pr-guard.json
+ask=deny
+python3 -I - "$hook" <<'PY' 2>/dev/null && ask=prompt
+import json, sys
+hooks = json.load(open(sys.argv[1])).get("hooks", {}).get("preToolUse", [])
+sys.exit(0 if any("scripts/guard.py" in str(h.get("bash", "")) for h in hooks) else 1)
+PY
+
+awk -v scope="$1" -v ask="$ask" '
   /^[[:space:]]*(#|$)/ { next }
   {
     s = $1
     p = $0; sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, "", p); sub(/[[:space:]]+$/, "", p)
-    if (s == "all" || s == scope) { print "--deny-tool"; print "shell(" p ")" }
+    if (s == "all" || s == scope || (s == "ask" && ask == "deny")) { print "--deny-tool"; print "shell(" p ")" }
   }
 ' "$script_dir/deny.txt"

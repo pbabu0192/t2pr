@@ -48,7 +48,8 @@ Every session, ticket or not, should leave the workbench knowing more about your
 - Note findings that would stop a future session repeating work: a query or command that worked,
   where a config or owner lives, how a system or environment behaves, a dead end.
 - Before the final message of the work, propose them in one `ask_user` form: target page (via
-  `INDEX.md`), the exact line(s) in Records format, the time it saves. Write only what is approved.
+  `INDEX.md`), the exact line(s) in Records format, the time it saves. Write only what is approved,
+  then commit and push the data repo. A lesson about t2pr itself: `t2pr feedback --priority high`.
 - Skip what the owning repo documents, what one grep finds, ticket-only detail (stays in `tasks/`),
   secrets and personal data.
 - Team and system facts go here, not into personal memory, so colleagues get them.
@@ -94,10 +95,10 @@ Ask grilling questions one at a time.
 - Give subagents one bounded objective, expected evidence and a stop condition.
 - Models: plan and implement on the session model (default: latest strongest model). Run reviews,
   verify-change lanes, plan breakers, challengers and research-result checks on a second model
-  family (e.g. `gpt-6.1-sol`; pick your own in your global instructions).
+  family (default: `scripts/models.sh`).
 - Keep ticket records in this workbench, not application repositories.
-- End with verified changes, changed files and one suggested commit message. The user commits and
-  pushes, and runs the `gh pr create` command you hand over (PR creation and merge are denied).
+- Commit, push, PR create/review/merge and PR replies/resolves stop at Copilot's permission
+  prompt; run them only after the user's yes. Never force-push.
 - Before handing over or creating a PR, re-read `ticket-workflow`'s Handoff step and
   `.github/skills/ticket-workflow/PR-WATCH.md`, then start the watch.
 - Mark work `handed_off` after verification. Teardown is a separate user-approved action after the

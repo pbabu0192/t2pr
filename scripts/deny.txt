@@ -1,21 +1,33 @@
-# The one deny list. Launchers turn each line into --deny-tool 'shell(<pattern>)', and
-# scripts/guard.py enforces the same list against wrapped forms (sh -c, git -C, env, paths).
+# The one deny list. Launchers turn each all/kickoff/prsum line into --deny-tool 'shell(<pattern>)',
+# and scripts/guard.py enforces the same list against wrapped forms (sh -c, git -C, env, paths).
 #
 # Format: <scope> <pattern>
-#   scope    all | kickoff | prsum    (kickoff = ticket sessions; prsum = PR explain and its builder)
-#   pattern  "<words>:*" denies any command that starts with those words; without ":*" the
+#   scope    all | kickoff | prsum: denied (kickoff = ticket sessions; prsum = PR explain and its builder)
+#            ask: kickoff sessions run it only after the owner says yes at Copilot's permission
+#            prompt (the guard answers "ask"; never a --deny-tool flag)
+#   pattern  "<words>:*" matches any command that starts with those words; without ":*" the
 #            command must match exactly.
 #
-# Outward writes the user approves (tracker issues, PRs) are denied too; the agent prints the
-# exact command and the user runs it. PR comments, thread replies and thread resolves stay
-# allowed in ticket sessions (decided 2026-11-15, issue #3); prsum stays read-only.
+# Owner-approved outward writes (decided 2026-11-19): commit, push, PR create/review/merge/comment
+# and thread replies/resolves ask the owner. Exception: commit and push in the data repo are
+# allowed (the owner approved the knowledge lines in the capture form). Force pushes and branch
+# deletes are always denied (guard.py). Tracker writes stay denied; prsum stays read-only.
 
-all git push:*
-all git commit:*
+ask git commit:*
+ask git push:*
+ask gh pr create:*
+ask gh pr review:*
+ask gh pr merge:*
+ask gh pr comment:*
+
 all gh pr close:*
 all gh pr edit:*
-all gh pr review:*
-all gh pr merge:*
+
+prsum git push:*
+prsum git commit:*
+prsum gh pr create:*
+prsum gh pr review:*
+prsum gh pr merge:*
 
 kickoff git merge:*
 kickoff git reset --hard:*
@@ -23,7 +35,6 @@ kickoff git clean -f:*
 kickoff git branch -D:*
 kickoff git checkout .
 kickoff git restore .
-kickoff gh pr create:*
 kickoff gh issue create:*
 kickoff gh issue close:*
 kickoff gh issue edit:*

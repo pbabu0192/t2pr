@@ -41,7 +41,7 @@ flowchart TD
     subgraph delivery ["DELIVERY: code changes now"]
         implement["9 · Implement\nWorks in a fresh worktree, only the approved slices.\nIf the plan doesn't hold, it stops and goes back instead of improvising.\n📄 status.yaml (branch)"]
         verify["10 · Verify\nRuns the smallest relevant checks, then offers an independent verify-change run.\nNever runs acceptance tests itself; gives you the command instead.\n📄 handoff.md (started), verify-report.md"]
-        handoff["11 · Handoff\nReports changed files, known limitations and one suggested commit message.\nYou commit and push; it opens or merges the PR only when you ask.\n📄 handoff.md (final)"]
+        handoff["11 · Handoff\nReports changed files, known limitations and one suggested commit message.\nCommits, pushes, opens the PR after your yes at each prompt.\n📄 handoff.md (final)"]
         close["12 · Close\nRuns only after you confirm the work landed.\nDoes session-retro, writes learning.md, then asks before tearing down.\n📄 learning.md"]
 
         implement -- "plan doesn't hold" --> design
@@ -152,7 +152,7 @@ exact command and asks you to run it, and only runs it if you explicitly say to.
 and the verdict get recorded in `handoff.md`.
 
 **11 · Handoff.** Reports the changed files, any known limitations, and one suggested commit message.
-You commit and push; this step never does. It opens or merges the PR only when you ask. State moves to `handed_off`.
+After your yes at Copilot's permission prompt, it commits, pushes and opens the PR; it approves or merges only when you ask. State moves to `handed_off`.
 
 **12 · Close.** Only after you confirm the work actually landed. Runs `session-retro`, writes
 `learning.md` (never earlier, since a lesson recorded before landing is a prediction, not a

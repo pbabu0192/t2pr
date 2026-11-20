@@ -47,7 +47,8 @@ usage_options() {
   t2pr install [--yes] [<bin dir>]       default ~/.local/bin
   t2pr mode [old [<workbench>] | new]
   t2pr kickoff|prsum [args]              same as kickoff|prsum [args]
-  t2pr feedback [--type bug|miss|feature|other] "<text>"   save a note; no text: list the notes
+  t2pr feedback [--type bug|miss|feature|other] [--priority high|medium|low] "<text>"
+      save a note (priority labels the issue); no text: list the notes
   t2pr feedback retry <FB-id>            check a note again
 EOF
 }

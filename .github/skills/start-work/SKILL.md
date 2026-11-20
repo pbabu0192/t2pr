@@ -62,8 +62,9 @@ and drop filler ("fix the", "issue with", "please"). The worktree directory name
 - If a worktree for that branch already exists, just switch to it; do not create a duplicate.
 - Base off `origin/<base_branch>`, not the local branch, unless the user says otherwise or there is
   no remote.
-- Never run `git commit`, `git add`, `git push`, or `git merge`. When done, report "Changes ready to
-  commit" with the worktree path, branch, and file list.
+- Never run `git merge`, and never force-push. Commit and push only after the user's yes at
+  Copilot's permission prompt; otherwise report "Changes ready to commit" with the worktree path,
+  branch, and file list.
 - Cleanup is the `finish-work` skill, after the work has landed.
 
 See [REFERENCE.md](REFERENCE.md) for env-file copying, edge cases, and manual commands.

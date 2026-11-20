@@ -138,10 +138,20 @@ decide created '{"kind":"engine","verdict":"real","type":"bug","reason":"r","tit
 out=$(run "background one")
 has "$out" 'checks it now' || bad "background save ($out)"
 n=$(ls "$tmp/data/feedback" | grep -c '^FB-.*\.md$'); bid="FB-$day-$(printf '%02d' "$n")"
-i=0; while [ $i -lt 50 ] && [ "$(status_of "$bid")" != 'created #77' ]; do sleep 0.1; i=$((i + 1)); done
+i=0; while [ $i -lt 50 ] && { [ "$(status_of "$bid")" != 'created #77' ] || [ ! -s "$tmp/state/feedback/$bid.log" ]; }; do sleep 0.1; i=$((i + 1)); done
 [ "$(status_of "$bid")" = 'created #77' ] && [ -s "$tmp/state/feedback/$bid.log" ] && ok "save returns at once; the background check posts the issue" || bad "background ($(status_of "$bid"))"
 
 "$fbsh" --type bug >/dev/null 2>&1 && bad "empty text must fail" || ok "empty text is refused"
+
+# --priority high: an engine lesson from knowledge capture gets the priority label
+T2PR_FEEDBACK_SYNC=1; export T2PR_FEEDBACK_SYNC
+decide created '{"kind":"engine","verdict":"real","type":"feature","reason":"r","title":"lesson","body":"b"}'
+out=$(run --type feature --priority high "kickoff should read the build file first")
+n=$(ls "$tmp/data/feedback" | grep -c '^FB-.*\.md$'); pid_="FB-$day-$(printf '%02d' "$n")"
+grep -q '^Priority: high$' "$tmp/data/feedback/$pid_.md" && grep -q '^When: ' "$tmp/data/feedback/$pid_.md" &&
+  has "$(cat "$tmp/gh.log")" "--label feedback --label enhancement --label priority: high" &&
+  ok "--priority high → note field and 'priority: high' label" || bad "priority ($out; $(cat "$tmp/gh.log"))"
+"$fbsh" --priority urgent "x" >/dev/null 2>&1 && bad "bad priority must fail" || ok "an unknown priority is refused"
 
 [ "$fails" -eq 0 ] || { echo "$fails feedback test(s) failed" >&2; exit 1; }
 echo "all feedback tests passed"

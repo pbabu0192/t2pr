@@ -22,5 +22,6 @@ its result against primary evidence before using it.
 Escalate product choices, unresolved requirements, repository ownership, tracker mutation and plan
 approval to the user. Ask one question at a time during grilling.
 
-Do not commit or push; the user runs the `gh pr create` command you hand over. Finish with the changed files, verification result and one concise
-suggested commit message.
+Commit, push, create, approve or merge a PR only after the user's yes at Copilot's permission
+prompt; never force-push. Finish with the changed files, verification result and the PR link or
+one concise suggested commit message.

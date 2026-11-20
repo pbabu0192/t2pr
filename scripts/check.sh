@@ -249,7 +249,21 @@ COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1 | 
   echo "start-ticket.sh must add-dir worktrees_root" >&2
   exit 1
 }
-launch_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1)
+mkdir -p "$tmp/copilot-home/hooks"
+printf '{"hooks":{"preToolUse":[{"bash":"python3 %s/scripts/guard.py"}]}}\n' "$tmp" > "$tmp/copilot-home/hooks/t2pr-guard.json"
+nohook_out=$(COPILOT_HOME=$tmp/no-copilot-home COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1)
+printf '%s\n' "$nohook_out" | grep -Fq -- '--deny-tool shell(git push:*)' &&
+  printf '%s\n' "$nohook_out" | grep -Fq -- '--deny-tool shell(gh pr merge:*)' || {
+  echo "without the guard hook, start-ticket.sh must deny the ask lines (no prompt can show)" >&2
+  exit 1
+}
+mkdir -p "$tmp/fake-home/hooks"
+printf '{"hooks":{"postToolUse":[{"bash":"echo scripts/guard.py"}]}}\n' > "$tmp/fake-home/hooks/t2pr-guard.json"
+COPILOT_HOME=$tmp/fake-home "$tmp/scripts/deny-args.sh" kickoff | grep -Fqx 'shell(git push:*)' || {
+  echo "deny-args.sh: a hook file that only names guard.py, not as preToolUse, must keep the ask denies" >&2
+  exit 1
+}
+launch_out=$(COPILOT_HOME=$tmp/copilot-home COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1)
 printf '%s\n' "$launch_out" | grep -Fq -- "--add-dir $tmp" || {
   echo "start-ticket.sh must add-dir the workbench checkout" >&2
   exit 1
@@ -269,17 +283,18 @@ COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" '#7' example-service 2>&1 | grep
 }
 printf '%s\n' "$launch_out" | grep -Fq -- ' --allow-all ' &&
   printf '%s\n' "$launch_out" | grep -Fq -- 'WARNING: --allow-all removes confirmation prompts' &&
-  printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(git push:*)' || {
+  printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(gh pr close:*)' || {
   echo "start-ticket.sh must enable and warn about allow-all while retaining explicit denies" >&2
   exit 1
 }
 # Every kickoff line of deny.txt reaches the launch, and nothing else adds denies.
-want_denies=$("$tmp/scripts/deny-args.sh" kickoff | grep -c -- '--deny-tool')
+want_denies=$(COPILOT_HOME=$tmp/copilot-home "$tmp/scripts/deny-args.sh" kickoff | grep -c -- '--deny-tool')
 got_denies=$(printf '%s\n' "$launch_out" | grep -o -- '--deny-tool' | wc -l | tr -d ' ')
 [ "$want_denies" = "$got_denies" ] &&
-  printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(gh pr create:*)' &&
+  ! printf '%s\n' "$launch_out" | grep -Fq -- 'shell(git push:*)' &&
+  ! printf '%s\n' "$launch_out" | grep -Fq -- 'shell(gh pr create:*)' &&
   printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(acli jira workitem create:*)' || {
-  echo "start-ticket.sh must pass exactly the kickoff lines of deny.txt ($got_denies of $want_denies)" >&2
+  echo "start-ticket.sh must pass exactly the kickoff lines of deny.txt, no ask lines ($got_denies of $want_denies)" >&2
   exit 1
 }
 ls "$T2PR_STATE_DIR"/sessions/* >/dev/null 2>&1 &&
