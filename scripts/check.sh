@@ -293,7 +293,8 @@ got_denies=$(printf '%s\n' "$launch_out" | grep -o -- '--deny-tool' | wc -l | tr
 [ "$want_denies" = "$got_denies" ] &&
   ! printf '%s\n' "$launch_out" | grep -Fq -- 'shell(git push:*)' &&
   ! printf '%s\n' "$launch_out" | grep -Fq -- 'shell(gh pr create:*)' &&
-  printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(acli jira workitem create:*)' || {
+  ! printf '%s\n' "$launch_out" | grep -Fq -- 'shell(acli jira workitem create:*)' &&
+  printf '%s\n' "$launch_out" | grep -Fq -- '--deny-tool shell(acli jira workitem delete:*)' || {
   echo "start-ticket.sh must pass exactly the kickoff lines of deny.txt, no ask lines ($got_denies of $want_denies)" >&2
   exit 1
 }
