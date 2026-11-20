@@ -78,6 +78,13 @@ ask kickoff 'gh pr create --fill'
 ask kickoff 'gh pr review 5 --approve'
 ask kickoff 'gh pr comment 5 --body hi'
 grep -q 'needs your permission: gh pr comment 5 --body hi' "$tmp/err" || no "ask must name the command"
+grep -q 'Data repo' "$tmp/out" && no "the data-repo hint is only for git commit and push"
+ask kickoff "gh pr create --title t --body '$(printf 'line %s\n' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20)'"
+reason=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["permissionDecisionReason"])' "$tmp/out")
+[ "${#reason}" -le 140 ] && [ "$(printf '%s\n' "$reason" | wc -l | tr -d ' ')" = 1 ] ||
+  no "ask reason must be one short line, got ${#reason} chars: $reason"
+ask kickoff 'git push origin feat/x'
+grep -q 'Data repo commits and pushes need no prompt' "$tmp/out" || no "git push ask must give the data-repo hint"
 
 # Normal delivery commands ask; none is mistaken for a force push.
 ask kickoff 'git push -u origin feat/x'

@@ -189,7 +189,8 @@ and blocked stops a step names still apply.
     - PR title and description: fill the owning repo's PR template
       (`.github/PULL_REQUEST_TEMPLATE.md` or `.github/PULL_REQUEST_TEMPLATE/`) section by section;
       free-form only when none exists. On the user's yes: commit, push, then `gh pr create
-      --repo <owner/repo> --base --head` with the body inline; each stops at Copilot's prompt.
+      --repo <owner/repo> --base --head --body-file <file>` (write the file in its own step); each
+      stops at Copilot's prompt.
     - Reply to PR review comments like a teammate: one or two casual lines, no headings, code
       blocks or evidence dumps.
     - Once a PR exists, watch it per [PR-WATCH.md](PR-WATCH.md).
