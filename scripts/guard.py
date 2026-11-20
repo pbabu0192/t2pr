@@ -391,6 +391,12 @@ def in_data_repo(path, root):
     return False
 
 
+def short(argv, limit=100):
+    """The command as the owner sees it in the permission prompt: one line, at most limit chars."""
+    text = " ".join(" ".join(argv).split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
 def check(cmd, env, cwd):
     """None to allow, or (decision, reason) with decision "deny" or "ask"."""
     scope = env.get("T2PR_SCOPE", "kickoff")
@@ -416,7 +422,7 @@ def check(cmd, env, cwd):
                 return "deny", f"t2pr guard: '{shown}' writes through the GitHub API (scope {scope}). " \
                                "Only PR comments, thread replies and thread resolves, with the owner's permission."
             if write:
-                asks.append(shown)
+                asks.append(argv)
         if argv[:3] == ["git", "worktree", "add"] and not approved(task_dir, "implementation"):
             return "deny", "t2pr guard: implementation is not approved in status.yaml " \
                            "(approvals.implementation.approved). Ask the user to approve the plan first."
@@ -427,10 +433,11 @@ def check(cmd, env, cwd):
                 and in_data_repo(where, data):
             continue  # knowledge lines the owner approved in the capture form
         if any(matches(argv, words, prefix) for words, prefix, _ in ask):
-            asks.append(shown)
+            asks.append(argv)
     if asks:
-        return "ask", "t2pr: needs your permission: " + "; ".join(asks) + \
-            (f". Data repo commits and pushes need no prompt: git -C {data} ..." if data else "")
+        git_write = any(a[:2] in (["git", "commit"], ["git", "push"]) for a in asks)
+        return "ask", "t2pr: needs your permission: " + "; ".join(short(a) for a in asks) + \
+            (f". Data repo commits and pushes need no prompt: git -C {data} ..." if data and git_write else "")
     return None
 
 
