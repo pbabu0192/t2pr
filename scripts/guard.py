@@ -16,7 +16,7 @@ Blocks, for the session's scope (T2PR_SCOPE: kickoff | prsum):
 - force pushes and branch deletes (git push --force, -f, +refspec, --delete, :branch, --mirror).
 
 Asks the owner, in kickoff scope: every deny.txt `ask` line (commit, push, PR create, review, merge,
-comment), except `git commit` and `git push` in the data repo (T2PR_DATA_ROOT when it is not the
+comment, Jira create/edit/transition), except `git commit` and `git push` in the data repo (T2PR_DATA_ROOT when it is not the
 engine): those are allowed, because the owner approved the knowledge lines in the capture form.
 - `git worktree add` unless approvals.implementation.approved is true, and `git worktree remove`
   unless approvals.teardown.approved is true, in $T2PR_TASK_DIR/status.yaml.

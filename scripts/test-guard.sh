@@ -135,8 +135,14 @@ deny prsum "git -C '$data' push"
 
 deny kickoff 'gh pr close 5'
 deny kickoff 'gh issue create -R o/r --title t'
-deny kickoff 'acli jira workitem create --project PROJ --type Story'
-deny kickoff 'acli jira workitem transition --key PROJ-1 --status Done'
+ask kickoff 'acli jira workitem create --project PROJ --type Story'
+ask kickoff 'acli jira workitem edit --key PROJ-1 --description-file d.json'
+ask kickoff 'acli jira workitem transition --key PROJ-1 --status Done'
+ask kickoff "bash -c 'acli jira workitem create --project PROJ'"
+ask kickoff 'env X=1 /usr/local/bin/acli jira workitem edit --key PROJ-1'
+deny kickoff 'acli jira workitem delete --key PROJ-1'
+deny prsum 'acli jira workitem create --project PROJ'
+deny prsum 'acli jira workitem transition --key PROJ-1 --status Done'
 deny kickoff 'git checkout .'
 allow kickoff 'git checkout main'
 allow kickoff 'git status && git log --oneline -3'

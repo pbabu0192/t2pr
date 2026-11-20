@@ -11,7 +11,9 @@
 # Owner-approved outward writes (decided 2026-11-19): commit, push, PR create/review/merge/comment
 # and thread replies/resolves ask the owner. Exception: commit and push in the data repo are
 # allowed (the owner approved the knowledge lines in the capture form). Force pushes and branch
-# deletes are always denied (guard.py). Tracker writes stay denied; prsum stays read-only.
+# deletes are always denied (guard.py). prsum stays read-only.
+# Jira create/edit/transition ask the owner (decided 2026-11-20, #52); delete and GitHub issue
+# writes stay denied.
 
 ask git commit:*
 ask git push:*
@@ -19,6 +21,9 @@ ask gh pr create:*
 ask gh pr review:*
 ask gh pr merge:*
 ask gh pr comment:*
+ask acli jira workitem create:*
+ask acli jira workitem edit:*
+ask acli jira workitem transition:*
 
 all gh pr close:*
 all gh pr edit:*
@@ -28,6 +33,10 @@ prsum git commit:*
 prsum gh pr create:*
 prsum gh pr review:*
 prsum gh pr merge:*
+prsum acli jira workitem create:*
+prsum acli jira workitem edit:*
+prsum acli jira workitem transition:*
+prsum acli jira workitem delete:*
 
 kickoff git merge:*
 kickoff git reset --hard:*
@@ -42,9 +51,6 @@ kickoff gh repo delete:*
 kickoff gh workflow run:*
 kickoff gh secret set:*
 kickoff gh secret delete:*
-kickoff acli jira workitem create:*
-kickoff acli jira workitem edit:*
-kickoff acli jira workitem transition:*
 kickoff acli jira workitem delete:*
 
 prsum gh pr checkout:*

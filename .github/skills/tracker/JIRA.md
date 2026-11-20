@@ -44,9 +44,8 @@ The project key comes from `tracker.jira.project`; `PROJ` and `PROJ-10` below ar
    `--type` takes `Story`, `Task`, `Bug`, `Spike` or `Subtask`. `--parent` is the epic for a story
    or task, and the parent story for a subtask.
 
-   `kickoff` denies `acli jira workitem create`, `edit`, `transition` and `delete`
-   (`scripts/deny.txt`). When the session blocks the approved write, give the user the exact
-   command to run, then read the work item back.
+   Run the approved create, edit or transition yourself; each stops at Copilot's permission
+   prompt (`scripts/deny.txt` `ask`). `delete` is denied.
 
 4. Read the returned key, then verify the persisted ticket:
 
