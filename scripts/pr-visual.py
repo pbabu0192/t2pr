@@ -12,7 +12,13 @@ steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title":
              "tests": "what proves this step",
              "hunks": ["text in the hunks to show"], "show": [start, end]}],
   "threads": [{"summary": "...", "state": "resolved|open"}],
-  "not_tested": "...", "extra": "decisions, tests, watch for; one point per line"}
+  "not_tested": "...", "extra": "decisions, tests, watch for; one point per line",
+  "learn": {"concepts": [{"name": "...", "explain": "...", "use": "how this PR uses it", "source": "URL"}],
+            "design": "boundaries, data flow, trade-offs, alternatives, failure modes; one point per line",
+            "core": [{"title": "...", "file": "path", "hunks": [...] or "show": [start, end],
+                      "notes": [{"line": 12, "note": "what this line does"}]}],
+            "quiz": [{"q": "question", "a": "answer"}]}}
+"learn" (level 2) adds a Learn tab: every concept needs a source, quiz has 3 to 5 questions.
 All fields except repo, number, head, title, gist and steps[].title/file/line/note are optional.
 A step shows its file's diff hunks (all, or those containing a "hunks" string), or with "show"
 the unchanged lines start..end at the PR head. Fails if the PR head moved since "head".
@@ -122,21 +128,56 @@ def step_parts(s, i):
 
 threads = spec.get("threads", [])
 why_pr = spec.get("why", "").strip()
+learn = spec.get("learn")
+
+
+def visual_for(s):
+    if "show" in s:
+        return f"<pre class=code>{html.escape(numbered(s['file'], *s['show']))}</pre>"
+    # The plain diff stays visible if diff2html cannot load, e.g. offline.
+    return f"<div class=d2h><pre>{html.escape(''.join(step_diff(s)))}</pre></div>"
+
+
+def learn_html():
+    if not learn:
+        return ""
+    concepts, core, quiz = learn.get("concepts", []), learn.get("core", []), learn.get("quiz", [])
+    for c in concepts:
+        c.get("source") or fail(f"learn concept {c.get('name', '?')!r} needs a primary source")
+    3 <= len(quiz) <= 5 or fail(f"learn quiz needs 3 to 5 questions, not {len(quiz)}")
+    parts = ["<h3>Concepts</h3>"] if concepts else []
+    for c in concepts:
+        parts.append(f"<p><b>{html.escape(c['name'])}.</b> {inline(c.get('explain', ''))}"
+                     f"{'<br><i>In this PR:</i> ' + inline(c['use']) if c.get('use') else ''}"
+                     f" <a class=src href=\"{html.escape(c['source'])}\">source</a></p>")
+    design = [re.sub(r"^\s*-\s+", "", l).strip() for l in learn.get("design", "").splitlines() if l.strip()]
+    if design:
+        parts.append("<h3>Design</h3><ul>" + "".join(f"<li>{inline(d)}" for d in design) + "</ul>")
+    if core:
+        parts.append("<h3>Core change, line by line</h3>")
+    for i, c in enumerate(core):
+        notes = "".join(f"<li><code>{html.escape(c['file'])}:{n['line']}</code> {inline(n['note'])}" for n in c.get("notes", []))
+        parts.append(f"<details id=c{i} open><summary><b>{html.escape(c.get('title', c['file']))}</b></summary>"
+                     f"{visual_for(c)}<ul>{notes}</ul></details>")
+    parts.append("<h3>Check yourself</h3><p>Write your answer as a note on a question. "
+                 "The builder checks it here.</p><ol>")
+    for q in quiz:
+        parts.append(f"<li class=quiz><p>{inline(q['q'])}</p>"
+                     f"<details class=ans><summary>Show answer</summary><p>{inline(q['a'])}</p></details>")
+    parts.append("</ol>")
+    return "".join(parts)
 
 
 def build_page():
     blocks, toc = [], []
     for i, s in enumerate(steps):
-        if "show" in s:
-            visual = f"<pre class=code>{html.escape(numbered(s['file'], *s['show']))}</pre>"
-        else:
-            # The plain diff stays visible if diff2html cannot load, e.g. offline.
-            visual = f"<div class=d2h><pre>{html.escape(''.join(step_diff(s)))}</pre></div>"
+        visual = visual_for(s)
         url = f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
         blocks.append(f"<details id=s{i}{' open' if i == 0 else ''}><summary><b>{i + 1}. {html.escape(s['title'])}</b>"
                       f"<a class=loc href=\"{html.escape(url)}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
                       f"<p>{inline(s['note'])}</p>{step_parts(s, i)}{visual}</details>")
         toc.append(f"<li><a href=#s{i} onclick=\"document.getElementById('s{i}').open=true\">{html.escape(s['title'])}</a>")
+    learn_part = learn_html()
     return f"""<!doctype html><meta charset=utf-8><title>PR #{number} {html.escape(title)}</title>
 <link rel=stylesheet href="{D2H}/css/diff2html.min.css" integrity="{CSS_SRI}" crossorigin=anonymous>
 <style>body{{font:14px -apple-system,sans-serif;max-width:1200px;margin:2em auto;padding:0 1em}}
@@ -144,9 +185,14 @@ details{{border:1px solid #ddd;border-radius:6px;margin:.6em 0;padding:.4em .8em
 summary{{cursor:pointer}} .loc{{color:#888;font:12px monospace;margin-left:1em}}
 .rev{{color:#888;font:12px monospace}} pre{{background:#f6f8fa;padding:.8em;overflow:auto;font-size:12px}}
 .tag{{font-size:11px;padding:0 .4em;border-radius:3px}} .stated{{background:#dafbe1}} .inferred{{background:#fff8c5}}
-.src,.state{{color:#888;font-size:12px}} .before{{color:#a40e26}} .after{{color:#116329}}</style>
+.src,.state{{color:#888;font-size:12px}} .before{{color:#a40e26}} .after{{color:#116329}}
+.tabs button{{font:inherit;padding:.3em 1em;margin-right:.4em;border:1px solid #ddd;border-radius:6px;background:#fff;cursor:pointer}}
+.tabs button[aria-selected=true]{{background:#0969da;color:#fff;border-color:#0969da}}
+.ans{{border:none;padding:0}} .quiz{{margin:.8em 0}}</style>
 <h2>{html.escape(repo)}#{number} {html.escape(title)}</h2>
 <p class=rev>head {head[:7]}</p>
+{'<nav class=tabs><button data-tab=walk aria-selected=true>Walkthrough</button><button data-tab=learn aria-selected=false>Learn</button></nav>' if learn_part else ''}
+<section id=walk>
 <p><b>Gist.</b> {inline(spec['gist'])}</p>
 {f'<p><b>Why.</b> {inline(why_pr)}</p>' if why_pr else ''}
 {f'<p><b>Example.</b><br>{lines_html(example)}</p>' if example else ''}
@@ -156,12 +202,23 @@ summary{{cursor:pointer}} .loc{{color:#888;font:12px monospace;margin-left:1em}}
 {'<p><b>Review threads.</b></p><ul>' + ''.join(f'<li>{inline(t["summary"])} <span class=state>{html.escape(t.get("state", ""))}</span>' for t in threads) + '</ul>' if threads else ''}
 {f'<p><b>Not tested.</b> {inline(not_tested)}</p>' if not_tested else ''}
 {'<ul>' + ''.join(f'<li>{inline(e)}' for e in extra) + '</ul>' if extra else ''}
+</section>
+{f'<section id=learn><h2>Learn</h2>{learn_part}</section>' if learn_part else ''}
 <script src="{D2H}/js/diff2html-ui-slim.min.js" integrity="{JS_SRI}" crossorigin=anonymous></script>
 <script>
 const draw = el => {{
   if (el.dataset.done || typeof Diff2HtmlUI === 'undefined') return; el.dataset.done = 1;
   new Diff2HtmlUI(el, el.textContent, {{outputFormat: 'side-by-side', drawFileList: false, matching: 'lines'}}).draw();
 }};
+// Tabs: without script both sections stay visible, one under the other.
+const tabs = document.querySelectorAll('.tabs button');
+const show = name => {{
+  tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  ['walk', 'learn'].forEach(id => {{ const s = document.getElementById(id); if (s) s.hidden = id !== name; }});
+  document.querySelectorAll('#' + name + ' details[open] .d2h').forEach(draw);
+}};
+tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+if (tabs.length) show(location.hash === '#learn' ? 'learn' : 'walk');
 document.querySelectorAll('details').forEach(d => {{
   const go = () => d.open && d.querySelectorAll('.d2h').forEach(draw);
   d.addEventListener('toggle', go); go();

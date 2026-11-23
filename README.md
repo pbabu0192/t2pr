@@ -207,6 +207,7 @@ must follow Conventional Commits; CI (`.github/workflows/ci.yml`) checks the tit
 | `kickoff PROJ-10` (an epic) | Build the epic's shared context pack instead of implementing |
 | `prsum <PR link or number> [level] ["focus"]` | Explain a PR read-only, then a review page you ask questions on; see below |
 | `prsum --resume <PR>` | Restart the answer-only builder on an existing review page |
+| `prsum --learn <PR>` | Level 2: the review page also gets a Learn tab (concepts, design, core lines, check-yourself questions) |
 | `./scripts/learnings.sh [keyword]` | Grep past tickets' `learning.md` for a lesson you may have already hit |
 | `/t2pr-feedback <text>` (in a session) or `t2pr feedback "<text>"` | Tell t2pr what went wrong or what is missing; the session continues. See below |
 | `t2pr feedback` / `t2pr feedback retry <FB-id>` | List the notes and their status / check a held note again |
@@ -224,8 +225,8 @@ tickets are read for vocabulary, not structure.
 
 **Understanding a PR** (`prsum`, or `/pr-explain` in any session): explains in ASD-STE100
 Simplified Technical English. Level 1 (default) is a walkthrough: gist, logic in run order, what
-each test proves, what to watch. Level 2 also writes a learning note to `tasks/<TICKET>/learning.md`
-or `prs/<repo>-<n>/`. A bare number uses the current clone's `origin`; outside a clone you pick from
+each test proves, what to watch. Level 2 (`--learn`) also adds a Learn tab to the page and writes a
+learning note to `tasks/<TICKET>/learning.md` or `prs/<repo>-<n>/`. A bare number uses the current clone's `origin`; outside a clone you pick from
 registered repos. Right after the chat summary, a background builder (`scripts/pr-page.sh`) builds
 a review page (`prs/<repo>-<n>/explain.html`): each step in run order with before → after, the
 diff, why (tagged stated or inferred) and why not, the tests, and the review threads. It opens the

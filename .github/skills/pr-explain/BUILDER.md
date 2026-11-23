@@ -39,6 +39,10 @@ Wait for notes with lavish's poll command. For each note:
 - If the answer shows the page is wrong or missing something, fix `steps.json`, rerun
   `<workbench>/scripts/pr-visual.py <page folder>/steps.json none`, and say on the page what
   changed.
+- A note on a "Check yourself" question is the user's answer: say right, partly or wrong, and
+  why, with `path:line`. Do not only repeat the hidden answer.
+- A note that asks for level 2 or a Learn tab: write the `learn` block as in SKILL.md "2 - Learn",
+  rerun `pr-visual.py`, and say on the page that the Learn tab is there.
 - Append the question and a one-line answer to `## Questions` in `context.md`, so a resumed
   builder knows what was asked.
 
