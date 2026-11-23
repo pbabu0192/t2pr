@@ -77,6 +77,51 @@ cp "$tmp/bad.json" "$tmp/wb/prs/bad.json"
 if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/bad.json" none >/dev/null 2>&1; then
   no "pr-visual.py must reject a why tag other than stated or inferred"
 fi
+# Level 1 only: no Learn tab.
+for absent in 'data-tab=learn' 'id=learn'; do
+  if grep -Fq -- "$absent" "$page"; then no "a level 1 page must not have a Learn tab ($absent)"; fi
+done
+
+# --- Level 2: a learn block adds the Learn tab.
+python3 - "$dir/steps.json" "$tmp/wb/prs/learn.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+s["learn"] = {
+  "concepts": [{"name": "Field rename", "explain": "One name for one value.", "use": "x becomes y",
+                "source": "https://docs.oracle.com/javase/specs/"}],
+  "design": "- Rename in place, no alias",
+  "core": [{"title": "The rename", "file": "A.java", "hunks": ["int y"],
+            "notes": [{"line": 2, "note": "the new field name"}]}],
+  "quiz": [{"q": "Why no alias?", "a": "Two names for one value."},
+           {"q": "What does ATest prove?", "a": "y is set."},
+           {"q": "What is not tested?", "a": "The serializer."}]}
+json.dump(s, open(sys.argv[2], "w"))
+PY
+"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/learn.json" none >/dev/null || no "pr-visual.py must build a page with a learn block"
+lpage=$tmp/wb/prs/explain.html
+for want in 'data-tab=learn' '<section id=learn><h2>Learn</h2>' '<h3>Concepts</h3>' \
+  '<b>Field rename.</b> One name for one value.' 'href="https://docs.oracle.com/javase/specs/">source</a>' \
+  '<h3>Design</h3>' 'Rename in place, no alias' '<h3>Core change, line by line</h3>' \
+  '<code>A.java:2</code> the new field name' '<h3>Check yourself</h3>' 'Why no alias?' \
+  '<summary>Show answer</summary><p>Two names for one value.</p>' 'Write your answer as a note on a question'; do
+  grep -Fq -- "$want" "$lpage" || no "learn page missing: $want"
+done
+python3 - "$tmp/wb/prs/learn.json" "$tmp/wb/prs/learn-bad.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1])); s["learn"]["quiz"] = s["learn"]["quiz"][:2]
+json.dump(s, open(sys.argv[2], "w"))
+PY
+if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/learn-bad.json" none >/dev/null 2>&1; then
+  no "pr-visual.py must reject a quiz with fewer than 3 questions"
+fi
+python3 - "$tmp/wb/prs/learn.json" "$tmp/wb/prs/learn-bad.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1])); del s["learn"]["concepts"][0]["source"]
+json.dump(s, open(sys.argv[2], "w"))
+PY
+if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/learn-bad.json" none >/dev/null 2>&1; then
+  no "pr-visual.py must reject a concept without a source"
+fi
 
 # --- pr-page.sh start: builds the page, starts the builder in the background.
 out=$("$tmp/wb/scripts/pr-page.sh" start "$dir" 2>&1) || no "pr-page.sh start must succeed: $out"
@@ -127,6 +172,10 @@ rm -f "$tmp/copilot.args" "$dir/builder.pid"
 out=$(COPILOT_BIN=copilot "$tmp/wb/scripts/pr-explain.sh" --resume o/r#5 2>&1) || no "prsum --resume must succeed: $out"
 sleep 1
 grep -Fq "Page folder: $dir." "$tmp/copilot.args" 2>/dev/null || no "prsum --resume must resume prs/<repo>-<n>"
+
+# --- prsum --learn asks for level 2.
+out=$(COPILOT_BIN=echo "$tmp/wb/scripts/pr-explain.sh" --learn o/r#5 2>&1) || no "prsum --learn must succeed: $out"
+printf '%s\n' "$out" | grep -Fq 'pr-explain skill on o/r#5 at level 2.' || no "prsum --learn must ask for level 2: $out"
 
 [ "$failed" -eq 0 ] || exit 1
 echo "pr page tests passed"

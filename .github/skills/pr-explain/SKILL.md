@@ -87,6 +87,12 @@ Level 1, then:
 - **Core change, line by line:** the few hunks that hold the logic.
 - **Check yourself:** 3 to 5 questions, answers at the end.
 
+Put the same content on the page: add a `learn` block to `steps.json` (format in the
+`pr-visual.py` docstring: concepts with a primary source, design lines, core hunks with a note per
+line, 3 to 5 quiz questions with answers), then rerun `<workbench>/scripts/pr-visual.py
+<page folder>/steps.json none`. The page gets a Learn tab; a running builder keeps answering. If
+no builder runs, use `pr-page.sh start` (Page step 3). Do not gather again for level 2.
+
 Write the note with the headings of `<workbench>/templates/learning.md`, kept to what was new.
 If `<workbench>/tasks/<KEY>/` exists (the task folder for that ref), append it to that `learning.md` under
 `## PR <repo>#<n>: <title>`. Otherwise write `<workbench>/prs/<repo>-<n>/learning.md`. Say where.
