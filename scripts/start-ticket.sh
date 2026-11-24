@@ -1,18 +1,38 @@
 #!/bin/sh
 set -eu
 
+help_text() {
+  cat <<EOF
+kickoff: every t2pr session starts here.
+
+  kickoff                                  status: every open ticket, waiting ones first
+  kickoff <TICKET|URL> [REPOSITORY]        start or resume a ticket
+                                           TICKET: PROJ-123, #123 or owner/repo#123
+                                           REPOSITORY: from the registry; default: the cwd clone
+  kickoff -s "<idea>"                      shape the idea into a ticket draft
+  kickoff -x "<idea>"                      explore the idea; research and verdict, no ticket
+  kickoff -w <PR> [1|2] ["focus"]          walkthrough: explain a PR, then a review page
+                                           you ask questions on (read-only)
+  kickoff -w --resume <PR>                 restart the page builder on an existing page
+  kickoff -l <PR> ["focus"]                learn: the walkthrough plus a Learn tab
+  kickoff -v <PR|branch> [REPOSITORY]      verify a change with verify-change, in its own session
+  kickoff -f "<text>"                      feedback about t2pr; a background agent files it
+  kickoff -f                               your feedback notes and their status
+
+  PR: URL, owner/repo#123 or a number (the cwd clone's origin, else pick a registered repo).
+
+Options (before the flag):
+  -m, --model MODEL     default $default_model, or set KICKOFF_MODEL
+  -e, --effort EFFORT   default $default_effort, or set KICKOFF_EFFORT
+                        one of: $t2pr_efforts
+  -h, --help            this help
+
+Old names still work: prsum <PR> = kickoff -w <PR>; t2pr feedback = kickoff -f.
+EOF
+}
+
 usage() {
-  echo 'usage: start-ticket.sh                        show status.sh (every open ticket)' >&2
-  echo '       start-ticket.sh [-m MODEL] [-e EFFORT] <TICKET|URL> [REPOSITORY]' >&2
-  echo '         TICKET: PROJ-123, #123 or owner/repo#123; URL: Jira or GitHub issue' >&2
-  echo '       start-ticket.sh [-m MODEL] [-e EFFORT] -s "<idea>"   shape a new ticket' >&2
-  echo '       start-ticket.sh [-m MODEL] [-e EFFORT] -x "<idea>"   explore, no ticket' >&2
-  echo >&2
-  echo "  -m, --model   default $default_model, or set KICKOFF_MODEL" >&2
-  echo "  -e, --effort  default $default_effort, or set KICKOFF_EFFORT" >&2
-  echo "                one of: $t2pr_efforts" >&2
-  echo "  -s, --shape   turn the idea into a ticket" >&2
-  echo "  -x, --explore investigate the idea, never create a ticket" >&2
+  help_text >&2
   exit 2
 }
 
@@ -24,6 +44,7 @@ default_effort=$t2pr_effort
 model=${KICKOFF_MODEL:-$default_model}
 effort=${KICKOFF_EFFORT:-$default_effort}
 idea_mode=''
+route=''
 
 while [ "$#" -gt 0 ]; do
   case $1 in
@@ -45,7 +66,11 @@ while [ "$#" -gt 0 ]; do
       idea_mode=explore
       shift
       ;;
-    -h|--help) usage ;;
+    -w|--walkthrough) route=walkthrough; shift; break ;;
+    -l|--learn) route=learn; shift; break ;;
+    -v|--verify) route=verify; shift; break ;;
+    -f|--feedback) route=feedback; shift; break ;;
+    -h|--help) help_text; exit 0 ;;
     --) shift; break ;;
     -?*) echo "unknown option: $1" >&2; usage ;;
     *) break ;;
@@ -53,6 +78,14 @@ while [ "$#" -gt 0 ]; do
 done
 
 check_effort "$effort"
+
+# Routes to the other launchers; the flags after the route flag are theirs.
+case $route in
+  walkthrough) exec "$script_dir/pr-explain.sh" -m "$model" -e "$effort" "$@" ;;
+  learn) exec "$script_dir/pr-explain.sh" -m "$model" -e "$effort" --learn "$@" ;;
+  feedback) exec "$script_dir/feedback.sh" "$@" ;;
+  verify) [ "$#" -ge 1 ] || { echo "-v needs a PR or branch to verify" >&2; usage; } ;;
+esac
 
 . "$script_dir/roots.sh"
 root=$data_root
@@ -96,7 +129,9 @@ command -v "$copilot_bin" >/dev/null || {
   exit 1
 }
 
-if parsed=$("$script_dir/ticket-ref.sh" "$1" "$root"); then
+if [ "$route" = verify ]; then
+  verify_target=$1
+elif parsed=$("$script_dir/ticket-ref.sh" "$1" "$root"); then
   first=${parsed%%	*}
   tracker_ref=${parsed#*	}
 else
@@ -133,9 +168,11 @@ EOF
 $(roots_prompt) $task_instruction"
 fi
 
-ticket=$first
-ticket_label=$ticket
-[ "$tracker_ref" = "$ticket" ] || ticket_label="$ticket (tracker ref $tracker_ref)"
+if [ "$route" != verify ]; then
+  ticket=$first
+  ticket_label=$ticket
+  [ "$tracker_ref" = "$ticket" ] || ticket_label="$ticket (tracker ref $tracker_ref)"
+fi
 repository=${2:-}
 
 [ -f "$registry" ] || {
@@ -195,7 +232,13 @@ deny_list=$("$script_dir/deny-args.sh" kickoff)
 while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
 $deny_list
 EOF
-mark_session "$root/tasks/$ticket/$repository"
+if [ "$route" = verify ]; then
+  mark_session ''
+  task_instruction="Use the verify-change skill on $verify_target in $repository. Print its card, then stop."
+else
+  mark_session "$root/tasks/$ticket/$repository"
+  task_instruction="Handle $ticket_label. Start with intake and stop at the next human gate."
+fi
 
 exec "$copilot_bin" "$@" \
   --model "$model" --reasoning-effort "$effort" \
@@ -208,4 +251,4 @@ exec "$copilot_bin" "$@" \
   --agent ticket-captain \
   -i "$allow_all_warning
 
-$(roots_prompt) Handle $ticket_label. Start with intake and stop at the next human gate."
+$(roots_prompt) $task_instruction"

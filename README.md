@@ -203,13 +203,16 @@ must follow Conventional Commits; CI (`.github/workflows/ci.yml`) checks the tit
 | `kickoff -m <model> -e high PROJ-123` | Override model/effort; defaults for every launcher in `scripts/models.sh`, or set `KICKOFF_MODEL`, `KICKOFF_EFFORT` |
 | `kickoff -s "<idea>"` | Shape an idea into a ticket in `proposals/<slug>/` |
 | `kickoff -x "<idea>"` | Explore an idea, research doc and verdict, no ticket; runs Discover |
+| `kickoff -w <PR> [level] ["focus"]` | Walkthrough: explain a PR read-only, then a review page you ask questions on; see below (old name `prsum`) |
+| `kickoff -w --resume <PR>` | Restart the answer-only builder on an existing review page |
+| `kickoff -l <PR> ["focus"]` | Learn: the walkthrough plus a Learn tab (concepts, design, core lines, check-yourself questions) |
+| `kickoff -v <PR\|branch> [repo]` | Verify a change with `verify-change` in its own session; prints the card |
+| `kickoff -f "<text>"` / `kickoff -f` | Feedback about t2pr / your notes and their status (same as `t2pr feedback`) |
+| `kickoff -h` | Every flag, with examples |
 | `/discover <problem>` (in any session) | Every viable option from 7 fixed places, as an options card you choose from |
 | `kickoff PROJ-10` (an epic) | Build the epic's shared context pack instead of implementing |
-| `prsum <PR link or number> [level] ["focus"]` | Explain a PR read-only, then a review page you ask questions on; see below |
-| `prsum --resume <PR>` | Restart the answer-only builder on an existing review page |
-| `prsum --learn <PR>` | Level 2: the review page also gets a Learn tab (concepts, design, core lines, check-yourself questions) |
 | `./scripts/learnings.sh [keyword]` | Grep past tickets' `learning.md` for a lesson you may have already hit |
-| `/t2pr-feedback <text>` (in a session) or `t2pr feedback "<text>"` | Tell t2pr what went wrong or what is missing; the session continues. See below |
+| `/t2pr-feedback <text>` (in a session) or `kickoff -f "<text>"` | Tell t2pr what went wrong or what is missing; the session continues. See below |
 | `t2pr feedback` / `t2pr feedback retry <FB-id>` | List the notes and their status / check a held note again |
 
 `kickoff` opens Copilot CLI in the owning repo, adds this workbench with `--add-dir` so every
@@ -223,16 +226,16 @@ scope or acceptance criteria; drafts from the team template with tester-runnable
 the draft and stops. Nothing reaches the tracker without approval of that exact action. Existing
 tickets are read for vocabulary, not structure.
 
-**Understanding a PR** (`prsum`, or `/pr-explain` in any session): explains in ASD-STE100
+**Understanding a PR** (`kickoff -w`, old name `prsum`, or `/pr-explain` in any session): explains in ASD-STE100
 Simplified Technical English. Level 1 (default) is a walkthrough: gist, logic in run order, what
-each test proves, what to watch. Level 2 (`--learn`) also adds a Learn tab to the page and writes a
+each test proves, what to watch. Level 2 (`kickoff -l`) also adds a Learn tab to the page and writes a
 learning note to `tasks/<TICKET>/learning.md` or `prs/<repo>-<n>/`. A bare number uses the current clone's `origin`; outside a clone you pick from
 registered repos. Right after the chat summary, a background builder (`scripts/pr-page.sh`) builds
 a review page (`prs/<repo>-<n>/explain.html`): each step in run order with before → after, the
 diff, why (tagged stated or inferred) and why not, the tests, and the review threads. It opens the
 page with lavish and notifies you; you ask questions on the page and the builder answers there,
 so the chat stays free. It stops when you close the page or after 60 minutes with no question;
-`prsum --resume <PR>` starts it again on the same page and warns if the PR changed. A VS Code
+`kickoff -w --resume <PR>` starts it again on the same page and warns if the PR changed. A VS Code
 CodeTour (needs `vsls-contrib.codetour`) only on request. Read-only: no code leaves the machine.
 
 **Feedback** (`t2pr feedback`): saves a note in your data repo's `feedback/` folder (never
