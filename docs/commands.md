@@ -1,0 +1,76 @@
+# Commands
+
+Every session starts with `kickoff`. `kickoff -h` prints this list.
+
+| Command | What it does |
+|---|---|
+| `kickoff` | Every open ticket in one table, `waiting_human` and `blocked` first (no model call) |
+| `kickoff PROJ-123 [repo]` | Start or resume a ticket. Inside the repo's clone you can drop the repo name (read from `origin`); use `unknown` if ownership is open |
+| `kickoff <ticket URL>` / `kickoff '#123'` | A Jira link or a GitHub issue number or URL works as well as a key |
+| `kickoff PROJ-10` (an epic) | Build the epic's shared context pack instead of implementing |
+| `kickoff -s "<idea>"` | Shape an idea into a ticket draft in `proposals/<slug>/` |
+| `kickoff -x "<idea>"` | Explore an idea: research doc and verdict, no ticket; runs Discover |
+| `kickoff -a "<task>" [repo]` | Ad-hoc work, no ticket: task folder `tasks/ADHOC-<n>/`, same gates; resume with `kickoff ADHOC-<n>` |
+| `kickoff -w <PR> [1\|2] ["focus"]` | Walkthrough: explain a PR read-only, then a review page you ask questions on |
+| `kickoff -w --resume <PR>` | Restart the page builder on an existing review page |
+| `kickoff -l <PR> ["focus"]` | Learn: the walkthrough plus a Learn tab |
+| `kickoff -v <PR\|branch> [repo]` | Verify a change with `verify-change` in its own session; prints the card |
+| `kickoff -f "<text>"` / `kickoff -f` | Feedback about t2pr / your notes and their status |
+| `kickoff -m <model> -e <effort> …` | Override model and effort for any of the above; defaults in `scripts/models.sh`, or `KICKOFF_MODEL`, `KICKOFF_EFFORT` |
+
+In a session: `/discover <problem>` (every viable option, as an options card), `/t2pr-feedback
+<text>`, `/pr-explain <PR>`. In a terminal: `./scripts/learnings.sh [keyword]` greps past tickets'
+`learning.md`; `t2pr drift` finds stale lines in knowledge pages. Old names still work: `prsum` =
+`kickoff -w`, `t2pr feedback` = `kickoff -f`.
+
+## Tickets
+
+`kickoff <ticket>` opens Copilot CLI in the owning repo, adds the workbench with `--add-dir` so
+every worktree reads the same pack, loads the `ticket-captain` agent and the skills, and starts
+intake. It writes a plan and stops; nothing is built until you approve. The 12 phases:
+[`WORKFLOW.md`](../WORKFLOW.md).
+
+## Shaping (`-s`)
+
+States the problem without a solution; checks it is real (searches the tracker for duplicates,
+reads the epic and sibling tickets, reads the repo), marking every claim fact with a source or
+assumption; decides type, parent, repo and split; grills only on what could change type, scope or
+acceptance criteria; drafts from the team template with tester-runnable criteria; shows the draft
+and stops. Nothing reaches the tracker without approval of that exact action.
+
+## Understanding a PR (`-w`, `-l`)
+
+Explains in ASD-STE100 Simplified Technical English. Read-only: no code leaves the machine.
+
+- **Level 1, `-w`:** gist, an example (before → after), a diagram, logic in run order, why and why
+  not (tagged `stated` or `inferred`), what each test proves, what to watch.
+- **Level 2, `-l`:** level 1, plus a **Learn** tab: concepts with a primary source, design
+  trade-offs, the core change line by line, and 3–5 check-yourself questions (answers hidden until
+  a click). Also writes `learning.md` (in `tasks/<TICKET>/`, or `prs/<repo>-<n>/`).
+- **The review page** (`prs/<repo>-<n>/explain.html`): right after the chat summary, a background
+  builder (`scripts/pr-page.sh`) builds it, opens it with lavish and notifies you. You ask on the
+  page; the builder answers there, so the chat stays free. A note on a check-yourself question is
+  your answer: the builder says right, partly or wrong, and why.
+- The builder stops when you close the page or after 60 minutes with no question. `kickoff -w
+  --resume <PR>` starts it again on the same page and warns if the PR changed.
+- A bare PR number uses the current clone's `origin`; outside a clone you pick from registered
+  repos. A VS Code CodeTour (needs `vsls-contrib.codetour`) only on request.
+
+## Feedback (`-f`)
+
+Saves a note in your data repo's `feedback/` folder (never committed; it can hold client context)
+and returns at once. A separate agent (`copilot -p`, model `T2PR_FEEDBACK_MODEL`, default the
+review model in `scripts/models.sh`) checks the note against the t2pr code: engine or data, real or
+not, a duplicate of an open issue or new. It can only write its decision file; the script acts:
+
+| Decision | Result |
+|---|---|
+| engine, real | a GitHub issue on the t2pr repo (label `feedback`), or a comment on the duplicate |
+| engine, not supported | `rejected`, with the reason in the note |
+| data, real | `data fix proposed`; say "apply FB-…" in a session to apply it after your yes |
+| unclear, invalid, or a client word in the text | `held`: nothing is posted |
+
+Before anything is posted, a script blocks your registered repo names, the tracker site, project
+key and ticket keys, the data folder name, and each line of `feedback/blocklist.txt` (add your
+client's name there). `--priority high|medium|low` labels the issue. `t2pr feedback retry <FB-id>`
+checks a held note again.

@@ -145,5 +145,5 @@ on it. Versioned like `knowledge/`, because several repos share the same outside
 | `context.md` | Onboarding an epic | The epic's shared pack: summary, sources with dates, decisions carried forward, open questions with owners |
 
 `repositories.local.yaml` is a different kind of file: your personal, gitignored registry of local
-repo paths and their branch conventions, not a ticket artifact. See the "Setting up" section of
-`README.md`.
+repo paths and their branch conventions, not a ticket artifact. See
+[`docs/setup.md`](docs/setup.md).
