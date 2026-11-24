@@ -227,7 +227,7 @@ printf '%s\n' "$route_out" | grep -Fq 'pr-explain skill on o/r#42 at level 2.' &
   printf '%s\n' "$route_out" | grep -Fq -- '--reasoning-effort high' || {
   echo "kickoff -l must ask for level 2 and keep the effort (got: $route_out)" >&2; exit 1; }
 help_out=$("$tmp/scripts/start-ticket.sh" -h 2>&1) || { echo "kickoff -h must exit 0" >&2; exit 1; }
-for want in 'kickoff -s' 'kickoff -x' 'kickoff -w <PR>' 'kickoff -w --resume' 'kickoff -l' 'kickoff -v' 'kickoff -f'; do
+for want in 'kickoff -s' 'kickoff -x' 'kickoff -a' 'kickoff -w <PR>' 'kickoff -w --resume' 'kickoff -l' 'kickoff -v' 'kickoff -f'; do
   printf '%s\n' "$help_out" | grep -Fq -- "$want" || { echo "kickoff -h must list: $want" >&2; exit 1; }
 done
 if "$tmp/scripts/start-ticket.sh" -v >/dev/null 2>&1; then
@@ -287,6 +287,15 @@ printf '%s\n' "$launch_out" | grep -Fq -- "Workbench checkout: $tmp" || {
   echo "start-ticket.sh must pass the workbench checkout for tickets" >&2
   exit 1
 }
+adhoc_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -a "fix the typo in the banner" example-service 2>&1)
+printf '%s\n' "$adhoc_out" | grep -Fq 'Ad-hoc task ADHOC-1 in example-service, no tracker ticket' &&
+  grep -Fq 'tracker_ref: "none"' "$tmp/tasks/ADHOC-1/example-service/status.yaml" 2>/dev/null || {
+  echo "kickoff -a must create ADHOC-1 with no tracker (got: $adhoc_out)" >&2; exit 1; }
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -a "second job" example-service 2>&1 | grep -Fq 'Ad-hoc task ADHOC-2' || {
+  echo "kickoff -a must take the next free ADHOC number" >&2; exit 1; }
+COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" ADHOC-1 example-service 2>&1 | grep -Fq 'Handle ADHOC-1 (tracker ref none).' || {
+  echo "kickoff ADHOC-1 must resume the ad-hoc task with no tracker" >&2; exit 1; }
+rm -rf "$tmp/tasks/ADHOC-1" "$tmp/tasks/ADHOC-2"
 verify_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -v 42 example-service 2>&1)
 printf '%s\n' "$verify_out" | grep -Fq 'Use the verify-change skill on 42 in example-service.' &&
   printf '%s\n' "$verify_out" | grep -Fq -- "-C $tmp/repo-clones" || {

@@ -203,6 +203,7 @@ must follow Conventional Commits; CI (`.github/workflows/ci.yml`) checks the tit
 | `kickoff -m <model> -e high PROJ-123` | Override model/effort; defaults for every launcher in `scripts/models.sh`, or set `KICKOFF_MODEL`, `KICKOFF_EFFORT` |
 | `kickoff -s "<idea>"` | Shape an idea into a ticket in `proposals/<slug>/` |
 | `kickoff -x "<idea>"` | Explore an idea, research doc and verdict, no ticket; runs Discover |
+| `kickoff -a "<task>" [repo]` | Ad-hoc work with no ticket: task folder `tasks/ADHOC-<n>/`, the same gates (plan approval, worktree, PR on your yes); resume with `kickoff ADHOC-<n>` |
 | `kickoff -w <PR> [level] ["focus"]` | Walkthrough: explain a PR read-only, then a review page you ask questions on; see below (old name `prsum`) |
 | `kickoff -w --resume <PR>` | Restart the answer-only builder on an existing review page |
 | `kickoff -l <PR> ["focus"]` | Learn: the walkthrough plus a Learn tab (concepts, design, core lines, check-yourself questions) |

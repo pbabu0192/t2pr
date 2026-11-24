@@ -16,6 +16,7 @@ Pick the mode from what the user brings, and read its file before acting:
 |---|---|---|
 | a ticket ref (`PROJ-123`, `#123`, `owner/repo#123` or an issue URL) | Ticket lifecycle | this file |
 | an epic (Jira Epic or GitHub parent issue), or a ticket whose parent epic has no pack | Onboarding an epic | [EPIC.md](EPIC.md) |
+| an ad-hoc task (`ADHOC-<n>`, `tracker_ref: none`) | Ticket lifecycle with no tracker reads, writes or links; intake from the request | this file |
 | an idea, no ticket ref | Shaping a new ticket | [SHAPING.md](SHAPING.md) |
 | an idea to research without committing to a ticket | Exploring an idea | [SHAPING.md](SHAPING.md) |
 | a ticket needing an outside system's contract, with no `external/<name>.md` | Recording an external system | [EXTERNAL.md](EXTERNAL.md) |
