@@ -24,6 +24,7 @@ usage_text() {
     kickoff                      status of every open ticket
     kickoff <ticket>             start or resume a ticket
     kickoff -s|-x "<idea>"       shape a ticket / explore, no ticket
+    kickoff -a "<task>"          ad-hoc work, no ticket
     kickoff -w <PR>              walkthrough of a PR (-l: plus a Learn tab)
     kickoff -v <PR|branch>       verify a change
     kickoff -h                   all kickoff flags
