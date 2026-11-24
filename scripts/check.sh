@@ -218,6 +218,21 @@ COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -x "explore 'this' & that" | gre
   echo "start-ticket.sh -x must explore, not shape" >&2
   exit 1
 }
+# Route flags: -w / -l go to pr-explain, -f to feedback, -h prints the help.
+route_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -w o/r#42 2>&1)
+printf '%s\n' "$route_out" | grep -Fq 'pr-explain skill on o/r#42.' || {
+  echo "kickoff -w must explain the PR (got: $route_out)" >&2; exit 1; }
+route_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -e high -l o/r#42 2>&1)
+printf '%s\n' "$route_out" | grep -Fq 'pr-explain skill on o/r#42 at level 2.' &&
+  printf '%s\n' "$route_out" | grep -Fq -- '--reasoning-effort high' || {
+  echo "kickoff -l must ask for level 2 and keep the effort (got: $route_out)" >&2; exit 1; }
+help_out=$("$tmp/scripts/start-ticket.sh" -h 2>&1) || { echo "kickoff -h must exit 0" >&2; exit 1; }
+for want in 'kickoff -s' 'kickoff -x' 'kickoff -w <PR>' 'kickoff -w --resume' 'kickoff -l' 'kickoff -v' 'kickoff -f'; do
+  printf '%s\n' "$help_out" | grep -Fq -- "$want" || { echo "kickoff -h must list: $want" >&2; exit 1; }
+done
+if "$tmp/scripts/start-ticket.sh" -v >/dev/null 2>&1; then
+  echo "kickoff -v must need a target" >&2; exit 1
+fi
 if "$tmp/scripts/start-ticket.sh" "idea with no mode flag" >/dev/null 2>&1; then
   echo "start-ticket.sh must require -s or -x for an idea" >&2
   exit 1
@@ -272,6 +287,10 @@ printf '%s\n' "$launch_out" | grep -Fq -- "Workbench checkout: $tmp" || {
   echo "start-ticket.sh must pass the workbench checkout for tickets" >&2
   exit 1
 }
+verify_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -v 42 example-service 2>&1)
+printf '%s\n' "$verify_out" | grep -Fq 'Use the verify-change skill on 42 in example-service.' &&
+  printf '%s\n' "$verify_out" | grep -Fq -- "-C $tmp/repo-clones" || {
+  echo "kickoff -v must start verify-change in the repo clone (got: $verify_out)" >&2; exit 1; }
 gh_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" 'https://github.com/o/example-service/issues/7' example-service 2>&1)
 printf '%s\n' "$gh_out" | grep -Fq 'Handle O--EXAMPLE-SERVICE-7 (tracker ref o/example-service#7).' || {
   echo "start-ticket.sh must launch a GitHub issue URL as its task folder and ref" >&2

@@ -21,11 +21,15 @@ usage_text() {
     t2pr doctor                  check this machine; turn on the safety guard
 
   Daily
+    kickoff                      status of every open ticket
     kickoff <ticket>             start or resume a ticket
-    prsum <PR>                   explain a pull request
+    kickoff -s|-x "<idea>"       shape a ticket / explore, no ticket
+    kickoff -w <PR>              walkthrough of a PR (-l: plus a Learn tab)
+    kickoff -v <PR|branch>       verify a change
+    kickoff -h                   all kickoff flags
     t2pr                         where you are and what to do next
-    t2pr feedback "<text>"       tell t2pr what went wrong; a separate agent files it
-    t2pr feedback                your notes and what happened to them
+    kickoff -f "<text>"          tell t2pr what went wrong; a separate agent files it
+    kickoff -f                   your notes and what happened to them
     t2pr mode                    switch old / new (new sessions only)
 
   Update
