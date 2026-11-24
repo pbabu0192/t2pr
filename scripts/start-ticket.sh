@@ -11,6 +11,8 @@ kickoff: every t2pr session starts here.
                                            REPOSITORY: from the registry; default: the cwd clone
   kickoff -s "<idea>"                      shape the idea into a ticket draft
   kickoff -x "<idea>"                      explore the idea; research and verdict, no ticket
+  kickoff -a "<task>" [REPOSITORY]         ad-hoc work, no ticket: task folder ADHOC-<n>,
+                                           same gates (plan approval, worktree, PR on your yes)
   kickoff -w <PR> [1|2] ["focus"]          walkthrough: explain a PR, then a review page
                                            you ask questions on (read-only)
   kickoff -w --resume <PR>                 restart the page builder on an existing page
@@ -64,6 +66,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     -x|--explore)
       idea_mode=explore
+      shift
+      ;;
+    -a|--adhoc)
+      idea_mode=adhoc
       shift
       ;;
     -w|--walkthrough) route=walkthrough; shift; break ;;
@@ -129,7 +135,14 @@ command -v "$copilot_bin" >/dev/null || {
   exit 1
 }
 
-if [ "$route" = verify ]; then
+if [ "$idea_mode" = adhoc ]; then
+  # Ad-hoc work gets the next free ADHOC-<n> task folder; tracker_ref "none" means no tracker.
+  adhoc_text=$1
+  [ -n "$adhoc_text" ] || { echo "-a needs a task description" >&2; usage; }
+  n=$(ls -d "$root"/tasks/ADHOC-* 2>/dev/null | sed 's#.*/ADHOC-##' | grep -E '^[0-9]+$' | sort -n | tail -1)
+  first=ADHOC-$(( ${n:-0} + 1 ))
+  tracker_ref=none
+elif [ "$route" = verify ]; then
   verify_target=$1
 elif parsed=$("$script_dir/ticket-ref.sh" "$1" "$root"); then
   first=${parsed%%	*}
@@ -232,7 +245,14 @@ deny_list=$("$script_dir/deny-args.sh" kickoff)
 while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
 $deny_list
 EOF
-if [ "$route" = verify ]; then
+if [ "$idea_mode" = adhoc ]; then
+  adhoc_title=$(printf '%s\n' "$adhoc_text" | head -1 | cut -c1-70)
+  "$script_dir/init-task.sh" "$ticket" "$repository" "$adhoc_title" >/dev/null
+  status_file="$root/tasks/$ticket/$repository/status.yaml"
+  sed 's/^tracker_ref:.*/tracker_ref: "none"/' "$status_file" > "$status_file.new" && mv "$status_file.new" "$status_file"
+  mark_session "$root/tasks/$ticket/$repository"
+  task_instruction="Ad-hoc task $ticket in $repository, no tracker ticket (tracker_ref none). Run the ticket lifecycle with no tracker reads or writes; take intake from this request and record it in intake.md. Stop at the next human gate. Request: $adhoc_text"
+elif [ "$route" = verify ]; then
   mark_session ''
   task_instruction="Use the verify-change skill on $verify_target in $repository. Print its card, then stop."
 else
