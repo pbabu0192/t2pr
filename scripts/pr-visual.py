@@ -169,38 +169,38 @@ learn = spec.get("learn")
 
 
 def code_rows(s):
-    """(kind, number, text) rows: kind is add, del, ctx or hunk; number is the head line (old line for del)."""
+    """(kind, old, new, text) rows: kind is add, del, ctx or hunk; old/new are line numbers or None."""
     if "show" in s:
         start, end = s["show"]
         text = content(s["file"]).splitlines()
         start <= min(end, len(text)) or fail(f"{s['file']} has no lines {start}..{end} at {head[:7]}")
-        return [("ctx", i, text[i - 1]) for i in range(start, min(end, len(text)) + 1)]
+        return [("ctx", i, i, text[i - 1]) for i in range(start, min(end, len(text)) + 1)]
     rows = []
     for hunk in re.split(r"(?m)^(?=@@ )", step_diff(s)[1]):
         m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)", hunk)
         if not m:
             continue
         old, new = int(m.group(1)), int(m.group(2))
-        rows.append(("hunk", None, m.group(3)))
+        rows.append(("hunk", None, None, m.group(3)))
         for line in hunk.split("\n")[1:]:
             if line.startswith("\\") or line == "":
                 continue
             mark, body = line[0], line[1:]
             if mark == "+":
-                rows.append(("add", new, body)); new += 1
+                rows.append(("add", None, new, body)); new += 1
             elif mark == "-":
-                rows.append(("del", old, body)); old += 1
+                rows.append(("del", old, None, body)); old += 1
             else:
-                rows.append(("ctx", new, body)); old += 1; new += 1
+                rows.append(("ctx", old, new, body)); old += 1; new += 1
     return rows
 
 
 def fold_context(rows, keep, edge=2):
-    """Fold runs of more than 2*edge+1 unchanged lines; lines in keep stay."""
+    """Fold runs of more than 2*edge+1 unchanged lines; head lines in keep stay."""
     out, run = [], []
     def flush():
-        if len(run) > 2 * edge + 1 and not any(no in keep for _, no, _ in run[edge:-edge]):
-            out.extend(run[:edge] + [("skip", len(run) - 2 * edge, "")] + run[-edge:])
+        if len(run) > 2 * edge + 1 and not any(r[2] in keep for r in run[edge:-edge]):
+            out.extend(run[:edge] + [("skip", None, None, len(run) - 2 * edge)] + run[-edge:])
         else:
             out.extend(run)
         run.clear()
@@ -213,33 +213,62 @@ def fold_context(rows, keep, edge=2):
     return out
 
 
+def split_rows(rows):
+    """Pair each block of removed lines with the added lines after it: (kind, left, right) per table row."""
+    out, dels, adds = [], [], []
+    def flush():
+        for i in range(max(len(dels), len(adds))):
+            out.append(("chg", dels[i] if i < len(dels) else None, adds[i] if i < len(adds) else None))
+        dels.clear(); adds.clear()
+    for r in rows:
+        if r[0] == "del":
+            if adds:
+                flush()
+            dels.append(r)
+        elif r[0] == "add":
+            adds.append(r)
+        else:
+            flush(); out.append((r[0], r, r))
+    flush()
+    return out
+
+
 def code_html(s, notes, where):
-    """The code as one column: removed then added lines, each note right under its line."""
+    """The code split old | new; rows stay aligned when lines wrap; each note sits under its line."""
     for n in notes:
         isinstance(n.get("line"), int) and n.get("note") or fail(f"{where}: each explain needs a line number and a note")
-    by_line, shown, out = {}, set(), []
+    by_line, shown = {}, set()
     for k, n in enumerate(notes, 1):
         by_line.setdefault(n["line"], []).append((k, n["note"]))
     url = f"https://github.com/{repo}/blob/{head}/{s['file']}"
-    out.append(f"<div class=cfile><a href=\"{html.escape(url)}\">{html.escape(s['file'])}</a></div>")
-    mark = {"add": "+", "del": "−", "ctx": ""}
     rows = code_rows(s) if "show" in s else fold_context(code_rows(s), set(by_line))
-    for kind, no, text in rows:
+    cell = lambda r, side, cls: (f"<td class=\"no {cls}\">{r[1 if side == 'l' else 2]}</td><td class=\"c {cls}\"><code>{html.escape(r[3]) or ' '}</code></td>"
+                                 if r else "<td class=\"no none\"></td><td class=\"c none\"></td>")
+    one = "show" in s
+    span = 2 if one else 4
+    body = []
+    for kind, left, right in split_rows(rows):
         if kind == "skip":
-            out.append(f"<div class=\"hunk skip\">⋯ {no} unchanged lines</div>")
+            body.append(f"<tr class=gap><td colspan={span}>⋯ {left[3]} unchanged lines</td></tr>")
             continue
         if kind == "hunk":
-            out.append(f"<div class=hunk>⋯ {html.escape(text)}</div>")
+            body.append(f"<tr class=gap><td colspan={span}>⋯ {html.escape(left[3])}</td></tr>")
             continue
-        out.append(f"<div class=\"cl {kind}\"><span class=no>{no}</span><span class=mk>{mark[kind]}</span>"
-                   f"<code>{html.escape(text) or ' '}</code></div>")
-        if kind != "del" and no in by_line and no not in shown:
+        if kind == "ctx":
+            body.append(f"<tr>{'' if one else cell(left, 'l', 'ctx')}{cell(right, 'r', 'ctx')}</tr>")
+        else:
+            body.append(f"<tr>{cell(left, 'l', 'del')}{cell(right, 'r', 'add')}</tr>")
+        no = right[2] if right else None
+        if no in by_line and no not in shown:
             shown.add(no)
-            out += [f"<div class=lnote><span class=nb>{k}</span>{inline(note)}</div>" for k, note in by_line[no]]
+            body += [f"<tr class=nrow><td colspan={span}><div class=lnote><span class=nb>{k}</span>{inline(note)}</div></td></tr>"
+                     for k, note in by_line[no]]
     rest = [(k, n) for k, n in enumerate(notes, 1) if n["line"] not in shown]
-    out += [f"<div class=lnote><span class=nb>{k}</span><a class=ln href=\"{html.escape(url)}#L{n['line']}\">L{n['line']}</a> "
-            f"{inline(n['note'])}</div>" for k, n in rest]
-    return f"<div class=code>{''.join(out)}</div>"
+    body += [f"<tr class=nrow><td colspan={span}><div class=lnote><span class=nb>{k}</span><a class=ln href=\"{html.escape(url)}#L{n['line']}\">"
+             f"L{n['line']}</a> {inline(n['note'])}</div></td></tr>" for k, n in rest]
+    cols = "<col class=nw><col>" * (span // 2)
+    return (f"<div class=code><div class=cfile><a href=\"{html.escape(url)}\">{html.escape(s['file'])}</a></div>"
+            f"<table><colgroup>{cols}</colgroup>{''.join(body)}</table></div>")
 
 
 def learn_html():
@@ -371,20 +400,22 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .code{{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:.7rem 0;
   font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card)}}
 .cfile{{padding:.35rem .8rem;background:var(--soft);border-bottom:1px solid var(--line);font-weight:600}}
-.cl{{display:grid;grid-template-columns:3.4em 1.5em 1fr}}
-.cl .no{{color:var(--muted);text-align:right;padding-right:.7em;user-select:none;opacity:.8}}
-.cl .mk{{text-align:center;user-select:none;font-weight:700}}
-.cl code{{font:inherit;background:none;padding:0 .8em 0 0;border-radius:0;white-space:pre-wrap;word-break:break-word;
-  padding-left:2ch;text-indent:-2ch}}
-.cl.add{{background:var(--ok-soft)}} .cl.add .mk{{color:var(--ok)}}
-.cl.del{{background:var(--del-soft)}} .cl.del .mk{{color:var(--bad)}} .cl.del code{{color:var(--muted)}}
-.hunk{{padding:.2rem .8rem .2rem 4.9em;color:var(--muted);background:var(--soft);font-style:italic;
-  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}} .hunk:first-of-type{{border-top:none}} .skip{{font-style:normal;font-size:11.5px}}
-.lnote{{margin:.3rem .8rem .5rem 4.9em;padding:.4rem .7rem;border-left:3px solid var(--accent);background:var(--accent-soft);
+.code table{{width:100%;border-collapse:collapse;table-layout:fixed}}
+.code col.nw{{width:3.4em}}
+.code td{{padding:0;vertical-align:top}}
+.code td.no{{color:var(--muted);text-align:right;padding-right:.6em;user-select:none;opacity:.8}}
+.code td.c code{{display:block;font:inherit;background:none;padding:0 .7em 0 .3em;border-radius:0;white-space:pre-wrap;
+  word-break:break-word;padding-left:calc(.3em + 2ch);text-indent:-2ch}}
+.code td.c+td.no{{border-left:1px solid var(--line)}}
+.code .add{{background:var(--ok-soft)}} .code .del{{background:var(--del-soft)}} .code .none{{background:var(--soft)}}
+.code tr.gap td{{padding:.2rem .8rem;color:var(--muted);background:var(--soft);font-style:italic;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
+.code tr.nrow td{{padding:0}}
+.lnote{{margin:.3rem .8rem .5rem 3.6em;padding:.4rem .7rem;border-left:3px solid var(--accent);background:var(--accent-soft);
   border-radius:6px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;gap:.55rem;align-items:baseline}}
 .nb{{flex:none;font:700 11px ui-monospace,monospace;color:#fff;background:var(--accent);border-radius:999px;
   min-width:1.4em;text-align:center;padding:.05rem .3rem}}
-@media (max-width:700px){{.lnote,.hunk{{margin-left:.6rem;padding-left:.6rem}}}}
+@media (max-width:700px){{.lnote{{margin-left:.6rem}}}}
 .story{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.4rem 1rem .8rem;margin:.9rem 0}}
 .hops li.hasc{{display:block;padding:0}}
 .hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}

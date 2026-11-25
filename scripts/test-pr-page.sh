@@ -74,7 +74,7 @@ for want in \
   '<h3>Review threads</h3>' 'Reviewer asked about the alias; author said no <span class=state>resolved</span>' \
   '<h3>Not tested</h3><p>the serializer' '<h3>Watch for</h3>' \
   '<h2>Flow</h2>' '<code>save()</code>' '<code>rename field</code> <a class=chip href=#s0' \
-  '<div class=lnote><span class=nb>1</span>the field is now <code>y</code>' '<div class="cl add"><span class=no>2</span><span class=mk>+</span><code>  int y;</code>' \
+  '<div class=lnote><span class=nb>1</span>the field is now <code>y</code>' '<td class="no del">2</td><td class="c del"><code>  int x;</code></td><td class="no add">2</td><td class="c add"><code>  int y;</code>' \
   '<h2>Core changes</h2>' 'Other changes (1): tests, docs, config' 'Ask about this step' 'Ask anything'; do
   grep -Fq -- "$want" "$page" || no "page missing: $want"
 done
