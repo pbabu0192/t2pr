@@ -208,7 +208,8 @@ def main():
     _, comp_body = owned(reps, "missing companion")
     for c in bullets(comp_body):
         found.append({"title": "Missing: " + clip(c.split(" — ")[0], 90), "sev": "Missing", "lanes": [],
-                      "where": c, "fix": c.split(" — ", 1)[1] if " — " in c else "", "surface": ""})
+                      "where": c, "fix": c.split(" — ", 1)[1] if " — " in c else "", "surface": "",
+                      "impact": "", "proof": "", "why": "", "size": ""})
 
     # CHECK BY HAND: each unproven claim with the check that settles it, from every lane, deduplicated
     checks, seen = [], []

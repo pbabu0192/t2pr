@@ -90,5 +90,12 @@ printf '%s' "$out" | grep -qx "CONFIG=$tmp/data/verify-change" && printf '%s' "$
 [ ! -e "$skills/verify-change/settings.env" ] && [ ! -e "$skills/verify-change/related-repos.yml" ] &&
   ok "verify-change: nothing written into the skill folder" || bad "verify-change: wrote into the skill folder"
 
+# verify-change card: a report with only a missing companion change (no Defects) renders (was KeyError).
+printf '# Verification: feat vs main\nVerdict: GAPS\n\n## Defects\nNone found.\n\n## Missing companion changes\n- docs/api.md not updated — add the new field\n' > "$tmp/report.md"
+if out=$(python3 "$skills/verify-change/scripts/card.py" "$tmp/report.md" 2>&1) &&
+  printf '%s' "$out" | grep -q 'Missing: docs/api.md not updated'; then
+  ok "verify-change card: missing companion change renders"
+else bad "verify-change card: missing companion change ($out)"; fi
+
 [ "$fails" -eq 0 ] || { echo "$fails delivery skill test(s) failed" >&2; exit 1; }
 echo "all delivery skill tests passed"
