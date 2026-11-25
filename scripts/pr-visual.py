@@ -328,7 +328,7 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .d2h-wrapper{{font-size:12px}}
 .hop .d2h-file-diff{{overflow-x:visible}} .hop .d2h-code-linenumber{{position:static;vertical-align:top}}
 .hop .d2h-code-line{{padding:0 .5em;width:auto;white-space:normal;display:flex}}
-.hop .d2h-code-line-prefix{{flex:none;width:1.2em}} .hop .d2h-code-line-ctn{{white-space:pre-wrap;word-break:break-word}}
+.hop .d2h-code-line-prefix{{flex:none;width:1.2em}} .hop .d2h-code-line del,.hop .d2h-code-line ins{{background:none;text-decoration:none}} .hop .d2h-code-line-ctn{{white-space:pre-wrap;word-break:break-word}}
 .story{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.4rem 1rem .8rem;margin:.9rem 0}}
 .hops li.hasc{{display:block;padding:0}}
 .hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}
@@ -386,7 +386,7 @@ codeAll && codeAll.addEventListener('click', () => {{
 }});
 const draw = el => {{
   if (el.dataset.done || typeof Diff2HtmlUI === 'undefined') return; el.dataset.done = 1;
-  new Diff2HtmlUI(el, el.textContent, {{outputFormat: el.closest('.hop') ? 'line-by-line' : 'side-by-side', drawFileList: false, matching: 'lines', colorScheme: 'auto'}}).draw();
+  new Diff2HtmlUI(el, el.textContent, {{outputFormat: el.closest('.hop') ? 'line-by-line' : 'side-by-side', drawFileList: false, matching: el.closest('.hop') ? 'none' : 'lines', colorScheme: 'auto'}}).draw();
 }};
 // Tabs: without script both sections stay visible, one under the other.
 const tabs = document.querySelectorAll('.tabs button');
