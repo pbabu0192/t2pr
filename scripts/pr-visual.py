@@ -259,8 +259,7 @@ def build_page():
             isinstance(k, int) and 1 <= k <= len(steps) or fail(f"story {n} links step {k}, but there are {len(steps)} steps")
             k not in owner or fail(f"step {k} is in two hops (story {owner[k]} and story {n})")
             owner[k] = n
-    hop_code = lambda k: (f"<a class=loc href=\"{html.escape(step_url(steps[k - 1]))}\">{html.escape(steps[k - 1]['file'])}"
-                          f":{steps[k - 1]['line']}</a>{step_body(steps[k - 1], k - 1)}")
+    hop_code = lambda k: step_body(steps[k - 1], k - 1)
     stories = "".join(story_html(st, f"story {n}", hop_code) for n, st in enumerate(spec.get("stories", []), 1))
     core = [(i, s) for i, s in enumerate(steps) if i + 1 not in owner and s.get("kind", "core") == "core"]
     other = [(i, s) for i, s in enumerate(steps) if i + 1 not in owner and s.get("kind", "core") != "core"]
@@ -331,14 +330,15 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .hops li.hasc{{display:block;padding:0}}
 .hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}
 .hop>summary::-webkit-details-marker{{display:none}} .hop>summary::before{{font-size:14px}}
-.hbody{{border-top:1px solid var(--line);padding:.4rem .9rem .8rem}} .hbody>.loc{{float:right}}
+.hbody{{border-top:1px solid var(--line);padding:.4rem .9rem .8rem}}
+.srow.so:has(.hop[open]){{grid-template-columns:1fr}}
 .step>summary::before{{content:"▸";color:var(--accent);font-size:18px;flex:none;width:1rem}} .step[open]>summary::before{{content:"▾"}}
 .codeall{{float:right;font:inherit;font-size:13px;padding:.25rem .8rem;border:1px solid var(--line);border-radius:999px;
   background:var(--card);color:var(--fg);cursor:pointer}}
 .story h3{{margin:.5rem 0 .6rem}}
 .srow{{display:grid;grid-template-columns:7.5rem 1fr;gap:.8rem;align-items:start;padding:.45rem .6rem;
   border-left:4px solid var(--line);border-radius:6px;margin:.35rem 0}}
-.srow p{{margin:0}}
+.srow p{{margin:0}} .srow>*{{min-width:0}} .hbody{{overflow-x:auto}}
 .slab{{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding-top:.15rem}}
 .need{{border-color:var(--accent);background:var(--accent-soft)}}
 .obvious{{border-color:var(--muted);background:var(--soft)}}
