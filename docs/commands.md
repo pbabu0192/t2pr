@@ -49,10 +49,9 @@ Explains in ASD-STE100 Simplified Technical English. Read-only: no code leaves t
   a click). Also writes `learning.md` (in `tasks/<TICKET>/`, or `prs/<repo>-<n>/`).
 - **The review page** (`prs/<repo>-<n>/explain.html`): right after the chat summary, a background
   builder (`scripts/pr-page.sh`) builds it, opens it with lavish and notifies you. It starts with
-  a story card per change (need, obvious way, what blocked it,
-  the hops in run order, the cost); each hop folds open to its code, or the flow of the core logic
-  when there are no stories; each step shows its code, then
-  what the key lines do. On the Learn tab each concept has a story card too. Tests,
+  a story card per change: need, obvious way, what blocked it, the hops in run order, the cost.
+  Each hop folds open to its code and what the key lines do. Without stories, the page starts
+  with the flow of the core logic. On the Learn tab each concept has a story card too. Tests,
   docs and config are folded at the end. Select any code or text and add a note to ask about it;
   the builder answers there, so the chat stays free. A note on a check-yourself question is
   your answer: the builder says right, partly or wrong, and why.
