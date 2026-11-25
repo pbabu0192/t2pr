@@ -264,6 +264,15 @@ printf 'T2PR_SESSION=1\nT2PR_SCOPE=kickoff\nT2PR_TASK_DIR=%s\nT2PR_ENGINE_ROOT=%
 printf 'phase: intake\nstate: in_progress\n' > "$task/status.yaml"
 out=$(printf 'y\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) && bad "update: must refuse a working session" ||
   { has "$out" 'wait until each one asks you a question' && has "$out" '· in_progress' && ok "update: a session at work (in_progress) blocks it, no question" || bad "update in_progress ($out)"; }
+sleep 30 & s2=$!
+task2=$T2PR_STATE_DIR/task-b && mkdir -p "$task2"
+printf 'T2PR_SESSION=1\nT2PR_SCOPE=kickoff\nT2PR_TASK_DIR=%s\nT2PR_ENGINE_ROOT=%s\n' "$task2" "$engine" > "$T2PR_STATE_DIR/sessions/$s2"
+printf 'phase: plan\nstate: "waiting_human"\n' > "$task2/status.yaml"
+out=$(printf 'y\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) && bad "update: must refuse a working session" ||
+  { has "$out" "pid $s1" && ! has "$out" "pid $s2" && has "$out" '1 open session(s) can stay open' &&
+    ok "update: names only the session at work; the others may stay open" || bad "update names working ($out)"; }
+kill "$s2" 2>/dev/null; wait "$s2" 2>/dev/null || true
+rm -f "$T2PR_STATE_DIR/sessions/$s2"
 printf 'phase: intake\nstate: "waiting_human"\n' > "$task/status.yaml"
 out=$(printf 'n\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) && bad "update: a no must refuse" ||
   { has "$out" '· waiting_human' && [ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v1.1.0)" ] && ok "update: the owner says no → nothing changes" || bad "update no ($out)"; }
