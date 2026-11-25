@@ -111,9 +111,30 @@ live_sessions() { # <key> <value>
 
 # t2pr update may run under sessions that wait for the owner: such a session reads no engine
 # file until it is answered, and /restart then loads the new version. A session at work
-# (status.yaml state: in_progress) may be mid-script, so it always blocks the update.
+# (status.yaml state: in_progress) may be mid-script, so it blocks the update, unless its process
+# tree used no CPU over a short sample: then status.yaml is stale and the session is idle.
+cpu_cs() { # <pid>: CPU time of the pid and its descendants, in centiseconds
+  for p in $1 $(pgrep -P "$1" 2>/dev/null); do
+    if [ "$p" = "$1" ]; then ps -o time= -p "$p" 2>/dev/null; else cpu_cs "$p"; fi
+  done | awk '{ t = $1; d = 0; if (t ~ /-/) { split(t, a, "-"); d = a[1]; t = a[2] }
+    n = split(t, a, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + a[i]; s += d * 86400
+    sum += s } END { printf "%d\n", sum * 100 }'
+}
+mark_idle() { # <session list>: '· in_progress' becomes '· in_progress, idle' when no CPU is used
+  pids=$(printf '%s\n' "$1" | sed -n 's/.*pid \([0-9]*\) .*· in_progress$/\1/p')
+  if [ -z "$pids" ]; then printf '%s\n' "$1"; return; fi
+  before=$(for p in $pids; do echo "$p $(cpu_cs "$p")"; done)
+  sleep "${T2PR_IDLE_SAMPLE:-3}"
+  idle=$(printf '%s\n' "$before" | while read -r p c; do
+    [ "$(cpu_cs "$p")" -gt $((c + 5)) ] || echo "$p"; done)
+  printf '%s\n' "$1" | while IFS= read -r line; do
+    p=$(printf '%s\n' "$line" | sed -n 's/.*pid \([0-9]*\) .*/\1/p')
+    case " $(echo $idle) " in *" $p "*) echo "$line, idle" ;; *) echo "$line" ;; esac
+  done
+}
 sessions_wait() { # <session list>: 0 when the owner confirms every session waits at a question
-  case $1 in *'· in_progress'*) return 1 ;; esac
+  case $1 in *'· in_progress
+'*|*'· in_progress') return 1 ;; esac
   [ -t 0 ] || [ "${T2PR_INTERACTIVE:-0}" = 1 ] || return 1
   step_end
   echo "  ⏸️  open sessions:"
@@ -402,7 +423,8 @@ cmd_engine() {
     busy=$(live_sessions T2PR_ENGINE_ROOT "$(abs "$dir")")
     if [ -n "$busy" ]; then
       # Only a session at work blocks a minor update; name just those, so the owner stops the right ones.
-      working=$(printf '%s\n' "$busy" | grep -F '· in_progress' || true)
+      [ "${idle_ok:-0}" = 1 ] && busy=$(mark_idle "$busy")
+      working=$(printf '%s\n' "$busy" | grep -E '· in_progress$' || true)
       if [ "${idle_ok:-0}" = 1 ] && [ -n "$working" ]; then
         n=$(printf '%s\n' "$working" | wc -l | tr -d ' ')
         rest=$(( $(printf '%s\n' "$busy" | wc -l) - n ))

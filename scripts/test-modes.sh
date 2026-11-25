@@ -258,7 +258,8 @@ grep -q '^engine_version=v1.1.0 (' "$T2PR_CONFIG_DIR/mode" &&
 
 # update while sessions wait at a question: the owner confirms, then /restart
 echo fix >> "$src/README.md" && git -C "$src" commit -qam 'fix: small' && git -C "$src" tag v1.2.0
-sleep 30 & s1=$!
+T2PR_IDLE_SAMPLE=1; export T2PR_IDLE_SAMPLE
+sh -c 'while :; do :; done' & s1=$!   # a session at work uses CPU
 task=$T2PR_STATE_DIR/task-a && mkdir -p "$task"
 printf 'T2PR_SESSION=1\nT2PR_SCOPE=kickoff\nT2PR_TASK_DIR=%s\nT2PR_ENGINE_ROOT=%s\n' "$task" "$engine" > "$T2PR_STATE_DIR/sessions/$s1"
 printf 'phase: intake\nstate: in_progress\n' > "$task/status.yaml"
@@ -273,6 +274,17 @@ out=$(printf 'y\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) && bad "upda
     ok "update: names only the session at work; the others may stay open" || bad "update names working ($out)"; }
 kill "$s2" 2>/dev/null; wait "$s2" 2>/dev/null || true
 rm -f "$T2PR_STATE_DIR/sessions/$s2"
+printf 'phase: plan\nstate: in_progress\n' > "$task2/status.yaml"
+sleep 30 & s2=$!   # in_progress in status.yaml, but no CPU: the session is idle
+printf 'T2PR_SESSION=1\nT2PR_SCOPE=kickoff\nT2PR_TASK_DIR=%s\nT2PR_ENGINE_ROOT=%s\n' "$task2" "$engine" > "$T2PR_STATE_DIR/sessions/$s2"
+kill "$s1"; wait "$s1" 2>/dev/null || true
+out=$(printf 'n\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) || true
+has "$out" "pid $s2" && has "$out" '· in_progress, idle' && has "$out" 'Is each one waiting' &&
+  ok "update: an in_progress session that uses no CPU counts as idle; the owner is asked" || bad "update idle in_progress ($out)"
+kill "$s2" 2>/dev/null; wait "$s2" 2>/dev/null || true
+rm -f "$T2PR_STATE_DIR/sessions/$s2"
+sh -c 'while :; do :; done' & s1=$!
+printf 'T2PR_SESSION=1\nT2PR_SCOPE=kickoff\nT2PR_TASK_DIR=%s\nT2PR_ENGINE_ROOT=%s\n' "$task" "$engine" > "$T2PR_STATE_DIR/sessions/$s1"
 printf 'phase: intake\nstate: "waiting_human"\n' > "$task/status.yaml"
 out=$(printf 'n\n' | T2PR_INTERACTIVE=1 "$t2pr" update v1.2.0 2>&1) && bad "update: a no must refuse" ||
   { has "$out" '· waiting_human' && [ "$(git -C "$engine" rev-parse HEAD)" = "$(git -C "$src" rev-parse v1.1.0)" ] && ok "update: the owner says no → nothing changes" || bad "update no ($out)"; }
