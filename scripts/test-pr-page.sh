@@ -136,6 +136,41 @@ if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/learn-bad.json" none >/dev/null 2
   no "pr-visual.py must reject a concept without a source"
 fi
 
+# --- Stories: cards before the files, each with its steps folded under it.
+story_json() {
+python3 - "$tmp/wb/prs/learn.json" "$tmp/wb/prs/story.json" "$1" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+st = {"title": "Rename to match the API", "need": "one name for one value", "obvious": "add an alias",
+      "blocked": "the serializer writes both names", "cost": "old clients must update",
+      "so": [{"phase": "build", "text": "rename the field", "ref": "A.java:2"}], "steps": [1]}
+s["stories"] = [st]
+s["learn"]["concepts"][0]["story"] = {k: v for k, v in st.items() if k != "steps"}
+bad = sys.argv[3]
+if bad == "twice": s["stories"].append(dict(st, title="Again"))
+if bad == "range": st["steps"] = [9]
+if bad == "nohops": del st["so"]
+json.dump(s, open(sys.argv[2], "w"))
+PY
+}
+story_json ok
+"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/story.json" none >/dev/null || no "pr-visual.py must build a page with stories"
+for want in '<h2>Stories<button class=codeall' '<h3>Rename to match the API</h3>' \
+  '<span class=slab>Blocked</span><p>the serializer writes both names' \
+  '<span class=sphase>build</span><span class=stext>rename the field</span><span class=sref>A.java:2</span>' \
+  '<span class=slab>Cost</span><p>old clients must update' \
+  '<div class=scode><details class="card step" id=s0>' 'openStep(0)'; do
+  grep -Fq -- "$want" "$lpage" || no "story page missing: $want"
+done
+[ "$(grep -o 'class=story>' "$lpage" | wc -l)" -eq 2 ] || no "a concept story must render in the Learn tab"
+if grep -Fq '<h2>Core changes</h2>' "$lpage"; then no "Core changes must hide when every core step is in a story"; fi
+for bad in twice range nohops; do
+  story_json "$bad"
+  if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/story.json" none >/dev/null 2>&1; then
+    no "pr-visual.py must reject a story with: $bad"
+  fi
+done
+
 # --- pr-page.sh start: builds the page, starts the builder in the background.
 out=$("$tmp/wb/scripts/pr-page.sh" start "$dir" 2>&1) || no "pr-page.sh start must succeed: $out"
 sleep 1

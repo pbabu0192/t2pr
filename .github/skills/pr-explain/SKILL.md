@@ -62,6 +62,11 @@ vocabulary. `git -C <clone> show <sha>:<path>` works only if `git cat-file -e <s
 - **Gist:** two lines. The behaviour change, and why, from the ticket when there is one.
 - **Example:** one concrete case: the same input, the old result and the new result. Skip it when
   no behaviour changes, and say so.
+- **Stories:** one per change the PR makes, so the reader gets the whole chain before the files.
+  Need (what must be true), obvious way (the simple route), blocked (the exact constraint that
+  stops it, with its evidence), so (the PR's answer as hops in run order, each with phase such as
+  build or run, and `path:line`), cost (what now behaves differently or must be undone later).
+  Without a blocked reason, say the PR took the obvious way.
 - **Diagram:** the changed flow as an ASCII box-and-arrow diagram in a `text` block, at most
   80 columns. Mark each box new, changed or unchanged. When the change is mostly call order
   between parts, draw a top-down ASCII sequence diagram instead.
@@ -81,14 +86,16 @@ vocabulary. `git -C <clone> show <sha>:<path>` works only if `git cat-file -e <s
 
 Level 1, then:
 
-- **Concepts:** each pattern, library or platform feature that is likely new. Plain explanation,
-  how this PR uses it, and a primary source for the version the build resolves.
+- **Concepts:** each pattern, library or platform feature that is likely new. One-line
+  explanation, a story in the Level 1 shape (the problem it solves, the simple way it beats, how
+  it works, its cost), how this PR uses it, and a primary source for the version the build
+  resolves.
 - **Design:** boundaries, data flow, trade-offs, alternatives and why they lost, failure modes.
 - **Core change, line by line:** the few hunks that hold the logic.
 - **Check yourself:** 3 to 5 questions, answers at the end.
 
 Put the same content on the page: add a `learn` block to `steps.json` (format in the
-`pr-visual.py` docstring: concepts with a primary source, design lines, core hunks with a note per
+`pr-visual.py` docstring: concepts with a story and a primary source, design lines, core hunks with a note per
 line, 3 to 5 quiz questions with answers), then rerun `<workbench>/scripts/pr-visual.py
 <page folder>/steps.json none`. The page gets a Learn tab; a running builder keeps answering. If
 no builder runs, use `pr-page.sh start` (Page step 3). Do not gather again for level 2.
@@ -111,6 +118,9 @@ chat summary first, then asks questions on the page; a background builder answer
    `<workbench>/scripts/pr-visual.py`. Each step picks hunks with `hunks` (strings found in
    them), or unchanged code with `show: [start, end]`.
    The reader wants the core logic, not only the code:
+   - `stories`: the session's stories; each concept in `learn` gets its `story`. The page draws
+     them as cards, so never put a story in `diagram` or other plain text. Give each story
+     `steps` (its step numbers in hop order); the page folds their code under the story.
    - `flow`: the core logic as a call tree in run order, one call or decision per line, `[N]`
      at the end links step N.
    - Each core step: `explain`, the key lines in the code it shows, each with what the line does
