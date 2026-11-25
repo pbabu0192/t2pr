@@ -27,8 +27,8 @@ kickoff PROJ-123     # start a ticket
 ```
 
 The installer asks before it changes anything and is safe to run again. `t2pr` with no arguments
-always shows where you are and the next command to run. Modes, the registry and tracker login:
-[`docs/setup.md`](docs/setup.md).
+always shows where you are and the next command to run. A new repo later: `t2pr repo add
+<path|url>`. Modes, the registry and tracker login: [`docs/setup.md`](docs/setup.md).
 
 ## Usage
 

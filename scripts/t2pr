@@ -32,6 +32,7 @@ usage_text() {
     kickoff -f "<text>"          tell t2pr what went wrong; a separate agent files it
     kickoff -f                   your notes and what happened to them
     t2pr mode                    switch old / new (new sessions only)
+    t2pr repo add <path|url>     add a repo to an existing setup (a URL is cloned)
 
   Update
     t2pr update                  install the newest release (or: t2pr update vX.Y.Z)
@@ -840,6 +841,12 @@ case $cmd in
   copy-data) cmd_copy_data "$@" ;;
   install) cmd_install "$@" ;;
   update) cmd_update "$@" ;;
+  repo)
+    [ "${1:-}" = add ] || { echo "usage: t2pr repo add <path|git-url> [--name <n>] [--branch-pattern <p>]" >&2; exit 2; }
+    shift
+    d=$(notes_root) || die "no data repo set; run: t2pr (it shows the next step)"
+    T2PR_DATA_ROOT=$d exec "$(engine_scripts)/repo-add.sh" "$@"
+    ;;
   drift|feedback)
     # Both work on the current mode's notes: the data repo (new) or the old workbench (old).
     d=$(notes_root) || die "no data repo set; run: t2pr (it shows the next step)"
