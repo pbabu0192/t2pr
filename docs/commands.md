@@ -48,8 +48,10 @@ Explains in ASD-STE100 Simplified Technical English. Read-only: no code leaves t
   trade-offs, the core change line by line, and 3–5 check-yourself questions (answers hidden until
   a click). Also writes `learning.md` (in `tasks/<TICKET>/`, or `prs/<repo>-<n>/`).
 - **The review page** (`prs/<repo>-<n>/explain.html`): right after the chat summary, a background
-  builder (`scripts/pr-page.sh`) builds it, opens it with lavish and notifies you. You ask on the
-  page; the builder answers there, so the chat stays free. A note on a check-yourself question is
+  builder (`scripts/pr-page.sh`) builds it, opens it with lavish and notifies you. It starts with
+  the flow of the core logic; each core step shows its code, then what the key lines do. Tests,
+  docs and config are folded at the end. Select any code or text and add a note to ask about it;
+  the builder answers there, so the chat stays free. A note on a check-yourself question is
   your answer: the builder says right, partly or wrong, and why.
 - The builder stops when you close the page or after 60 minutes with no question. `kickoff -w
   --resume <PR>` starts it again on the same page and warns if the PR changed.
