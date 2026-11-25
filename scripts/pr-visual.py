@@ -369,7 +369,7 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .tabs button[aria-selected=true]{{background:var(--accent);color:#fff;border-color:var(--accent)}}
 .ans{{border:none;padding:0}} .quiz{{margin:.8em 0}}
 .code{{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:.7rem 0;
-  font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card)}}
+  font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card)}}
 .cfile{{padding:.35rem .8rem;background:var(--soft);border-bottom:1px solid var(--line);font-weight:600}}
 .cl{{display:grid;grid-template-columns:3.4em 1.5em 1fr}}
 .cl .no{{color:var(--muted);text-align:right;padding-right:.7em;user-select:none;opacity:.8}}
@@ -390,15 +390,14 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}
 .hop>summary::-webkit-details-marker{{display:none}} .hop>summary::before{{font-size:14px}}
 .hbody{{border-top:1px solid var(--line);padding:.4rem .9rem .8rem}}
-.srow.so{{grid-template-columns:1fr;gap:.5rem}}
 .step>summary::before{{content:"▸";color:var(--accent);font-size:18px;flex:none;width:1rem}} .step[open]>summary::before{{content:"▾"}}
 .codeall{{float:right;font:inherit;font-size:13px;padding:.25rem .8rem;border:1px solid var(--line);border-radius:999px;
   background:var(--card);color:var(--fg);cursor:pointer}}
 .story h3{{margin:.5rem 0 .6rem}}
-.srow{{display:grid;grid-template-columns:7.5rem 1fr;gap:.8rem;align-items:start;padding:.45rem .6rem;
+.srow{{display:grid;grid-template-columns:6.2rem 1fr;gap:.7rem;align-items:start;padding:.45rem .6rem;
   border-left:4px solid var(--line);border-radius:6px;margin:.35rem 0}}
 .srow p{{margin:0}} .srow>*{{min-width:0}} .hbody{{overflow-x:auto}}
-.slab{{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding-top:.15rem}}
+.slab{{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding-top:.25rem}}
 .need{{border-color:var(--accent);background:var(--accent-soft)}}
 .obvious{{border-color:var(--muted);background:var(--soft)}}
 .blocked{{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}} .blocked .slab{{color:var(--bad)}}
