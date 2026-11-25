@@ -470,11 +470,12 @@ printf '#!/bin/sh\nexit 0\n' > "$tmp/visual-bin/code"
 chmod +x "$tmp/visual-bin/code"
 printf '{"repo":"o/r","number":5,"head":"abc123","title":"T","gist":"G","diagram":"a --> b","extra":"- D1","steps":[{"title":"S","file":"A.java","line":2,"note":"N","hunks":["int y"]},{"title":"U","file":"A.java","line":1,"note":"N","show":[1,3]}]}' > "$tmp/visual/steps.json"
 PATH="$tmp/visual-bin:$PATH" "$tmp/scripts/pr-visual.py" "$tmp/visual/steps.json" none >/dev/null &&
-  grep -Fq '<pre>diff --git' "$tmp/visual/explain.html" && grep -Fq '+  int y;' "$tmp/visual/explain.html" &&
+  grep -Fq '<td class="no add">2</td><td class="c add"><code>  int y;</code>' "$tmp/visual/explain.html" &&
+  grep -Fq '<td class="no ctx">3</td><td class="c ctx"><code>}</code>' "$tmp/visual/explain.html" &&
   grep -Fq 'a --&gt; b' "$tmp/visual/explain.html" && grep -Fq '<li>D1' "$tmp/visual/explain.html" &&
   grep -Fq 'https://github.com/o/r/blob/abc123/A.java#L2' "$tmp/visual/explain.html" &&
   [ ! -e "$tmp/visual/.tours" ] || {
-  echo "pr-visual.py page must hold plain diffs, links and extra points, and skip the tour" >&2
+  echo "pr-visual.py page must hold its code rows, links and extra points, and skip the tour" >&2
   exit 1
 }
 PATH="$tmp/visual-bin:$PATH" "$tmp/scripts/pr-visual.py" "$tmp/visual/steps.json" b >/dev/null &&

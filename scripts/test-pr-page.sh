@@ -74,7 +74,7 @@ for want in \
   '<h3>Review threads</h3>' 'Reviewer asked about the alias; author said no <span class=state>resolved</span>' \
   '<h3>Not tested</h3><p>the serializer' '<h3>Watch for</h3>' \
   '<h2>Flow</h2>' '<code>save()</code>' '<code>rename field</code> <a class=chip href=#s0' \
-  'What the code does' '>L2</a><span>the field is now <code>y</code></span>' \
+  '<div class=lnote><span class=nb>1</span>the field is now <code>y</code>' '<td class="no del">2</td><td class="c del"><code>  int x;</code></td><td class="no add">2</td><td class="c add"><code>  int y;</code>' \
   '<h2>Core changes</h2>' 'Other changes (1): tests, docs, config' 'Ask about this step' 'Ask anything'; do
   grep -Fq -- "$want" "$page" || no "page missing: $want"
 done
@@ -115,7 +115,7 @@ lpage=$tmp/wb/prs/explain.html
 for want in 'data-tab=learn' '<section id=learn><h2>Learn</h2>' '<h3>Concepts</h3>' \
   '<b>Field rename.</b> One name for one value.' 'href="https://docs.oracle.com/javase/specs/">source</a>' \
   '<h3>Design</h3>' 'Rename in place, no alias' '<h3>Core change, line by line</h3>' \
-  '>L2</a><span>the new field name' '<h3>Check yourself</h3>' 'Why no alias?' \
+  '<span class=nb>1</span>the new field name' '<h3>Check yourself</h3>' 'Why no alias?' \
   '<summary>Show answer</summary><p>Two names for one value.</p>' 'Write your answer as a note on a question'; do
   grep -Fq -- "$want" "$lpage" || no "learn page missing: $want"
 done
@@ -135,6 +135,42 @@ PY
 if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/learn-bad.json" none >/dev/null 2>&1; then
   no "pr-visual.py must reject a concept without a source"
 fi
+
+# --- Stories: cards before the files; a hop with a step folds that step's code into it.
+story_json() {
+python3 - "$tmp/wb/prs/learn.json" "$tmp/wb/prs/story.json" "$1" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+st = {"title": "Rename to match the API", "need": "one name for one value", "obvious": "add an alias",
+      "blocked": "the serializer writes both names", "cost": "old clients must update",
+      "so": [{"phase": "build", "text": "rename the field", "ref": "A.java:2", "step": 1}]}
+s["stories"] = [st]
+s["learn"]["concepts"][0]["story"] = dict(st, so=[{"text": "one name"}])
+bad = sys.argv[3]
+if bad == "twice": s["stories"].append(dict(st, title="Again"))
+if bad == "range": st["so"][0]["step"] = 9
+if bad == "nohops": del st["so"]
+json.dump(s, open(sys.argv[2], "w"))
+PY
+}
+story_json ok
+"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/story.json" none >/dev/null || no "pr-visual.py must build a page with stories"
+for want in '<h2>Stories<button class=codeall' '<h3>Rename to match the API</h3>' \
+  '<span class=slab>Blocked</span><p>the serializer writes both names' \
+  '<span class=sphase>build</span><span class=stext>rename the field</span><span class=sref>A.java:2</span></summary>' \
+  '<span class=slab>Cost</span><p>old clients must update' \
+  '<li class=hasc><details class="step hop" id=s0><summary><span class=sphase>build' 'const openStep'; do
+  grep -Fq -- "$want" "$lpage" || no "story page missing: $want"
+done
+[ "$(grep -o 'class=story>' "$lpage" | wc -l)" -eq 2 ] || no "a concept story must render in the Learn tab"
+if grep -Fq '<h2>Core changes</h2>' "$lpage"; then no "Core changes must hide when every core step is in a story"; fi
+if grep -Fq '<h2>Flow</h2>' "$lpage"; then no "Flow must hide when there are stories"; fi
+for bad in twice range nohops; do
+  story_json "$bad"
+  if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/story.json" none >/dev/null 2>&1; then
+    no "pr-visual.py must reject a story with: $bad"
+  fi
+done
 
 # --- pr-page.sh start: builds the page, starts the builder in the background.
 out=$("$tmp/wb/scripts/pr-page.sh" start "$dir" 2>&1) || no "pr-page.sh start must succeed: $out"

@@ -5,7 +5,10 @@ usage: pr-visual.py <steps.json> [a|b|none]
 
 steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title": "...",
   "gist": "...", "why": "why the PR exists, from the ticket", "example": "...", "diagram": "...",
-  "flow": "the core logic as a call tree; 2 spaces per level; end a line with [N] to link step N",
+  "flow": "the core logic as a call tree; 2 spaces per level; end a line with [N] to link step N; ignored when there are stories",
+  "stories": [{"title": "...", "need": "...", "obvious": "the simple way", "blocked": "why it fails",
+               "so": [{"phase": "build|run|ci|...", "text": "one hop", "ref": "path:line", "step": N}],
+               "cost": "..."}],
   "steps": [{"title": "...", "file": "path", "line": 10, "end": 20, "note": "...",
              "kind": "core|other (default core; other = tests, docs, config: shown folded at the end)",
              "explain": [{"line": 12, "note": "what this line does and why"}],
@@ -16,7 +19,8 @@ steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title":
              "hunks": ["text in the hunks to show"], "show": [start, end]}],
   "threads": [{"summary": "...", "state": "resolved|open"}],
   "not_tested": "...", "extra": "decisions, tests, watch for; one point per line",
-  "learn": {"concepts": [{"name": "...", "explain": "...", "use": "how this PR uses it", "source": "URL"}],
+  "learn": {"concepts": [{"name": "...", "explain": "...", "use": "how this PR uses it", "source": "URL",
+                          "story": {same shape as a stories item, hops without step}}],
             "design": "boundaries, data flow, trade-offs, alternatives, failure modes; one point per line",
             "core": [{"title": "...", "file": "path", "hunks": [...] or "show": [start, end],
                       "notes": [{"line": 12, "note": "what this line does"}]}],
@@ -24,14 +28,12 @@ steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title":
 "learn" (level 2) adds a Learn tab: every concept needs a source, quiz has 3 to 5 questions.
 All fields except repo, number, head, title, gist and steps[].title/file/line/note are optional.
 A step shows its file's diff hunks (all, or those containing a "hunks" string), or with "show"
-the unchanged lines start..end at the PR head. Fails if the PR head moved since "head".
+the unchanged lines start..end at the PR head. A hop's "step" (1-based) folds that step's code into
+the hop; a step belongs to at most one hop, the rest stay under Core changes. Fails if the PR head moved since "head".
 Output lands next to steps.json; "none" writes the page without opening it.
 """
 import html, json, pathlib, re, shutil, subprocess, sys
 
-D2H = "https://cdn.jsdelivr.net/npm/diff2html@3.4.56/bundles"
-CSS_SRI = "sha384-PdRCG/+r1waybtXfuDB9Kmv2h7AGoN6WaTZ5OF+ctPeR9BGne0FaKRQnUeGV4nDL"
-JS_SRI = "sha384-WV/85F8QlW9zrU6tCec7YGnPJWFExGkFiGU9Ir/5QHjLhu1jcvhe8XoVdWsCLZ7b"
 
 
 def gh(*args):
@@ -81,13 +83,6 @@ def step_diff(s):
     return header, "".join(picked)
 
 
-def numbered(path, start, end):
-    text = content(path).splitlines()
-    end = min(end, len(text))
-    start <= end or fail(f"{path} has no lines {start}..{end} at {head[:7]}")
-    return "\n".join(f"{i:>5}  {text[i - 1]}" for i in range(start, end + 1))
-
-
 def inline(text):
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
 
@@ -126,13 +121,29 @@ def step_parts(s, i):
     return "".join(parts)
 
 
-def explain_html(file, notes, where):
-    rows = []
-    for n in notes:
-        isinstance(n.get("line"), int) and n.get("note") or fail(f"{where}: each explain needs a line number and a note")
-        url = f"https://github.com/{repo}/blob/{head}/{file}#L{n['line']}"
-        rows.append(f"<li><a class=ln href=\"{html.escape(url)}\">L{n['line']}</a><span>{inline(n['note'])}</span>")
-    return f"<div class=explain><h4>What the code does</h4><ol>{''.join(rows)}</ol></div>" if rows else ""
+STORY_ROWS = (("need", "Need"), ("obvious", "Obvious way"), ("blocked", "Blocked"))
+
+
+def story_html(st, where, code_for=None):
+    st.get("so") or fail(f"{where}: a story needs 'so' hops")
+    rows = "".join(f"<div class=\"srow {k}\"><span class=slab>{label}</span><p>{inline(st[k])}</p></div>"
+                   for k, label in STORY_ROWS if st.get(k))
+    hops = []
+    for h in st["so"]:
+        ref = f"<span class=sref>{inline(h['ref'])}</span>" if h.get("ref") else ""
+        phase = f"<span class=sphase>{html.escape(h['phase'])}</span>" if h.get("phase") else ""
+        row = f"{phase}<span class=stext>{inline(h['text'])}</span>{ref}"
+        k = h.get("step")
+        if k and code_for:
+            hops.append(f"<li class=hasc><details class=\"step hop\" id=s{k - 1}><summary>{row}</summary>"
+                        f"<div class=hbody>{code_for(k)}</div></details>")
+        else:
+            hops.append(f"<li>{row}")
+    cost = (f"<div class=\"srow cost\"><span class=slab>Cost</span><p>{inline(st['cost'])}</p></div>"
+            if st.get("cost") else "")
+    head_ = f"<h3>{html.escape(st['title'])}</h3>" if st.get("title") else ""
+    return (f"<div class=story>{head_}{rows}<div class=\"srow so\"><span class=slab>So</span>"
+            f"<ol class=hops>{''.join(hops)}</ol></div>{cost}</div>")
 
 
 def flow_html(text):
@@ -147,7 +158,7 @@ def flow_html(text):
             k = int(m.group(1))
             1 <= k <= len(steps) or fail(f"flow links step {k}, but there are {len(steps)} steps")
             label = label[:m.start()]
-            link = f" <a class=chip href=#s{k - 1} onclick=\"document.getElementById('s{k - 1}').open=true\">step {k}</a>"
+            link = f" <a class=chip href=#s{k - 1} onclick=\"openStep({k - 1})\">step {k}</a>"
         rows.append(f"<li style=\"--d:{depth}\"><code>{html.escape(label)}</code>{link}")
     return f"<ul class=flow>{''.join(rows)}</ul>"
 
@@ -157,11 +168,107 @@ why_pr = spec.get("why", "").strip()
 learn = spec.get("learn")
 
 
-def visual_for(s):
+def code_rows(s):
+    """(kind, old, new, text) rows: kind is add, del, ctx or hunk; old/new are line numbers or None."""
     if "show" in s:
-        return f"<pre class=code>{html.escape(numbered(s['file'], *s['show']))}</pre>"
-    # The plain diff stays visible if diff2html cannot load, e.g. offline.
-    return f"<div class=d2h><pre>{html.escape(''.join(step_diff(s)))}</pre></div>"
+        start, end = s["show"]
+        text = content(s["file"]).splitlines()
+        start <= min(end, len(text)) or fail(f"{s['file']} has no lines {start}..{end} at {head[:7]}")
+        return [("ctx", i, i, text[i - 1]) for i in range(start, min(end, len(text)) + 1)]
+    rows = []
+    for hunk in re.split(r"(?m)^(?=@@ )", step_diff(s)[1]):
+        m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)", hunk)
+        if not m:
+            continue
+        old, new = int(m.group(1)), int(m.group(2))
+        rows.append(("hunk", None, None, m.group(3)))
+        for line in hunk.split("\n")[1:]:
+            if line.startswith("\\") or line == "":
+                continue
+            mark, body = line[0], line[1:]
+            if mark == "+":
+                rows.append(("add", None, new, body)); new += 1
+            elif mark == "-":
+                rows.append(("del", old, None, body)); old += 1
+            else:
+                rows.append(("ctx", old, new, body)); old += 1; new += 1
+    return rows
+
+
+def fold_context(rows, keep, edge=2):
+    """Fold runs of more than 2*edge+1 unchanged lines; head lines in keep stay."""
+    out, run = [], []
+    def flush():
+        if len(run) > 2 * edge + 1 and not any(r[2] in keep for r in run[edge:-edge]):
+            out.extend(run[:edge] + [("skip", None, None, len(run) - 2 * edge)] + run[-edge:])
+        else:
+            out.extend(run)
+        run.clear()
+    for r in rows:
+        if r[0] == "ctx":
+            run.append(r)
+        else:
+            flush(); out.append(r)
+    flush()
+    return out
+
+
+def split_rows(rows):
+    """Pair each block of removed lines with the added lines after it: (kind, left, right) per table row."""
+    out, dels, adds = [], [], []
+    def flush():
+        for i in range(max(len(dels), len(adds))):
+            out.append(("chg", dels[i] if i < len(dels) else None, adds[i] if i < len(adds) else None))
+        dels.clear(); adds.clear()
+    for r in rows:
+        if r[0] == "del":
+            if adds:
+                flush()
+            dels.append(r)
+        elif r[0] == "add":
+            adds.append(r)
+        else:
+            flush(); out.append((r[0], r, r))
+    flush()
+    return out
+
+
+def code_html(s, notes, where):
+    """The code split old | new; rows stay aligned when lines wrap; each note sits under its line."""
+    for n in notes:
+        isinstance(n.get("line"), int) and n.get("note") or fail(f"{where}: each explain needs a line number and a note")
+    by_line, shown = {}, set()
+    for k, n in enumerate(notes, 1):
+        by_line.setdefault(n["line"], []).append((k, n["note"]))
+    url = f"https://github.com/{repo}/blob/{head}/{s['file']}"
+    rows = code_rows(s) if "show" in s else fold_context(code_rows(s), set(by_line))
+    cell = lambda r, side, cls: (f"<td class=\"no {cls}\">{r[1 if side == 'l' else 2]}</td><td class=\"c {cls}\"><code>{html.escape(r[3]) or ' '}</code></td>"
+                                 if r else "<td class=\"no none\"></td><td class=\"c none\"></td>")
+    one = "show" in s
+    span = 2 if one else 4
+    body = []
+    for kind, left, right in split_rows(rows):
+        if kind == "skip":
+            body.append(f"<tr class=gap><td colspan={span}>⋯ {left[3]} unchanged lines</td></tr>")
+            continue
+        if kind == "hunk":
+            body.append(f"<tr class=gap><td colspan={span}>⋯ {html.escape(left[3])}</td></tr>")
+            continue
+        if kind == "ctx":
+            body.append(f"<tr>{'' if one else cell(left, 'l', 'ctx')}{cell(right, 'r', 'ctx')}</tr>")
+        else:
+            body.append(f"<tr>{cell(left, 'l', 'del')}{cell(right, 'r', 'add')}</tr>")
+        no = right[2] if right else None
+        if no in by_line and no not in shown:
+            shown.add(no)
+            body += [f"<tr class=nrow><td colspan={span}><div class=lnote><span class=nb>{k}</span>{inline(note)}</div></td></tr>"
+                     for k, note in by_line[no]]
+    rest = [(k, n) for k, n in enumerate(notes, 1) if n["line"] not in shown]
+    body += [f"<tr class=nrow><td colspan={span}><div class=lnote><span class=nb>{k}</span><a class=ln href=\"{html.escape(url)}#L{n['line']}\">"
+             f"L{n['line']}</a> {inline(n['note'])}</div></td></tr>" for k, n in rest]
+    cols = "<col class=nw><col>" * (span // 2)
+    return (f"<div class=code><div class=cfile><a href=\"{html.escape(url)}\">{html.escape(s['file'])}</a></div>"
+            f"<table><colgroup>{cols}</colgroup>{''.join(body)}</table></div>")
 
 
 def learn_html():
@@ -176,6 +283,8 @@ def learn_html():
         parts.append(f"<p><b>{html.escape(c['name'])}.</b> {inline(c.get('explain', ''))}"
                      f"{'<br><i>In this PR:</i> ' + inline(c['use']) if c.get('use') else ''}"
                      f" <a class=src href=\"{html.escape(c['source'])}\">source</a></p>")
+        if c.get("story"):
+            parts.append(story_html(c["story"], f"concept {c['name']!r} story"))
     design = [re.sub(r"^\s*-\s+", "", l).strip() for l in learn.get("design", "").splitlines() if l.strip()]
     if design:
         parts.append("<h3>Design</h3><ul>" + "".join(f"<li>{inline(d)}" for d in design) + "</ul>")
@@ -183,7 +292,7 @@ def learn_html():
         parts.append("<h3>Core change, line by line</h3>")
     for i, c in enumerate(core):
         parts.append(f"<details class=card id=c{i} open><summary><b>{html.escape(c.get('title', c['file']))}</b></summary>"
-                     f"{visual_for(c)}{explain_html(c['file'], c.get('notes', []), f'learn core {i + 1}')}</details>")
+                     f"{code_html(c, c.get('notes', []), f'learn core {i + 1}')}</details>")
     parts.append("<h3>Check yourself</h3><p>Write your answer as a note on a question. "
                  "The builder checks it here.</p><ol>")
     for q in quiz:
@@ -200,26 +309,41 @@ def before_after(s):
             f"<span class=after>{inline(s.get('after', ''))}</span></p>")
 
 
+def step_url(s):
+    return f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
+
+
+def step_body(s, i):
+    return (f"<p class=note>{inline(s['note'])}</p>{before_after(s)}"
+            f"{code_html(s, s.get('explain', []), f'step {i + 1}')}"
+            f"<div class=meta>{step_parts(s, i)}</div>"
+            f"<p class=ask>💬 Ask about this step: select any code or text above and add a note.</p>")
+
+
 def step_card(s, i):
-    url = f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
     kind = s.get("kind", "core")
     kind in ("core", "other") or fail(f"step {i + 1}: kind must be core or other, not {kind!r}")
     return (f"<details class=\"card step\" id=s{i}{' open' if kind == 'core' else ''}>"
             f"<summary><span class=num>{i + 1}</span><b>{html.escape(s['title'])}</b>"
-            f"<a class=loc href=\"{html.escape(url)}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
-            f"<p class=note>{inline(s['note'])}</p>{before_after(s)}{visual_for(s)}"
-            f"{explain_html(s['file'], s.get('explain', []), f'step {i + 1}')}"
-            f"<div class=meta>{step_parts(s, i)}</div>"
-            f"<p class=ask>💬 Ask about this step: select any code or text above and add a note.</p></details>")
+            f"<a class=loc href=\"{html.escape(step_url(s))}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
+            f"{step_body(s, i)}</details>")
 
 
 def build_page():
-    core = [(i, s) for i, s in enumerate(steps) if s.get("kind", "core") == "core"]
-    other = [(i, s) for i, s in enumerate(steps) if s.get("kind", "core") != "core"]
+    owner = {}
+    for n, st in enumerate(spec.get("stories", []), 1):
+        for k in (h["step"] for h in st.get("so", []) if "step" in h):
+            isinstance(k, int) and 1 <= k <= len(steps) or fail(f"story {n} links step {k}, but there are {len(steps)} steps")
+            k not in owner or fail(f"step {k} is in two hops (story {owner[k]} and story {n})")
+            owner[k] = n
+    hop_code = lambda k: step_body(steps[k - 1], k - 1)
+    stories = "".join(story_html(st, f"story {n}", hop_code) for n, st in enumerate(spec.get("stories", []), 1))
+    core = [(i, s) for i, s in enumerate(steps) if i + 1 not in owner and s.get("kind", "core") == "core"]
+    other = [(i, s) for i, s in enumerate(steps) if i + 1 not in owner and s.get("kind", "core") != "core"]
     core_html = "".join(step_card(s, i) for i, s in core)
     other_html = "".join(step_card(s, i) for i, s in other)
-    flow = spec.get("flow", "").rstrip()
-    toc = "".join(f"<li><a href=#s{i} onclick=\"document.getElementById('s{i}').open=true\">{html.escape(s['title'])}</a>"
+    flow = "" if spec.get("stories") else spec.get("flow", "").rstrip()  # stories already give the chain
+    toc = "".join(f"<li><a href=#s{i} onclick=\"openStep({i})\">{html.escape(s['title'])}</a>"
                   for i, s in core + other)
     learn_part = learn_html()
     wrap = []
@@ -232,12 +356,11 @@ def build_page():
         wrap.append("<h3>Watch for</h3><ul>" + "".join(f"<li>{inline(e)}" for e in extra) + "</ul>")
     return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>PR #{number} {html.escape(title)}</title>
-<link rel=stylesheet href="{D2H}/css/diff2html.min.css" integrity="{CSS_SRI}" crossorigin=anonymous>
 <style>
 :root{{--bg:#fff;--fg:#1f2328;--muted:#656d76;--line:#d0d7de;--card:#fff;--soft:#f6f8fa;--accent:#0969da;
-  --accent-soft:#ddf4ff;--ok:#1a7f37;--bad:#cf222e;--warn-soft:#fff8c5;--ok-soft:#dafbe1}}
+  --accent-soft:#ddf4ff;--ok:#1a7f37;--bad:#cf222e;--warn-soft:#fff8c5;--ok-soft:#dafbe1;--del-soft:#ffebe9}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#0d1117;--fg:#e6edf3;--muted:#8d96a0;--line:#30363d;--card:#161b22;
-  --soft:#1c2128;--accent:#4493f8;--accent-soft:#121d2f;--ok:#3fb950;--bad:#f85149;--warn-soft:#3b2e0a;--ok-soft:#12261e}}}}
+  --soft:#1c2128;--accent:#4493f8;--accent-soft:#121d2f;--ok:#3fb950;--bad:#f85149;--warn-soft:#3b2e0a;--ok-soft:#12261e;--del-soft:#2d1517}}}}
 *{{box-sizing:border-box}}
 body{{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   max-width:1180px;margin:0 auto;padding:2rem 1rem 4rem}}
@@ -259,11 +382,7 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .loc{{margin-left:auto;color:var(--muted);font:12px ui-monospace,monospace}}
 .note{{margin:.2rem 0 .8rem}}
 .ba{{font-size:14px}} .before{{color:var(--bad)}} .after{{color:var(--ok)}}
-.explain{{border-top:1px solid var(--line);margin-top:.8rem}}
-.explain ol{{list-style:none;padding:0;margin:0}}
-.explain li{{display:flex;gap:.7rem;padding:.35rem 0;border-bottom:1px solid var(--soft)}}
-.ln{{flex:none;min-width:3.2rem;text-align:center;font:12px ui-monospace,monospace;background:var(--accent-soft);
-  border-radius:4px;padding:.1rem .3rem;height:fit-content}}
+.ln{{font:12px ui-monospace,monospace}}
 .meta{{font-size:14px}} .meta ul{{margin:.2rem 0 .6rem}}
 .ask{{color:var(--muted);font-size:13px;margin:.8rem 0 0}}
 .flow{{list-style:none;padding:.6rem 1rem;margin:0;background:var(--soft);border:1px solid var(--line);border-radius:8px}}
@@ -278,8 +397,52 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .tabs button{{font:inherit;padding:.35rem 1.1rem;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);cursor:pointer}}
 .tabs button[aria-selected=true]{{background:var(--accent);color:#fff;border-color:var(--accent)}}
 .ans{{border:none;padding:0}} .quiz{{margin:.8em 0}}
-.d2h-wrapper{{font-size:12px}}
-@media (max-width:700px){{.toc{{columns:1}} .loc{{display:none}}}}
+.code{{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:.7rem 0;
+  font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card)}}
+.cfile{{padding:.35rem .8rem;background:var(--soft);border-bottom:1px solid var(--line);font-weight:600}}
+.code table{{width:100%;border-collapse:collapse;table-layout:fixed}}
+.code col.nw{{width:3.4em}}
+.code td{{padding:0;vertical-align:top}}
+.code td.no{{color:var(--muted);text-align:right;padding-right:.6em;user-select:none;opacity:.8}}
+.code td.c code{{display:block;font:inherit;background:none;padding:0 .7em 0 .3em;border-radius:0;white-space:pre-wrap;
+  word-break:break-word;padding-left:calc(.3em + 2ch);text-indent:-2ch}}
+.code td.c+td.no{{border-left:1px solid var(--line)}}
+.code .add{{background:var(--ok-soft)}} .code .del{{background:var(--del-soft)}} .code .none{{background:var(--soft)}}
+.code tr.gap td{{padding:.2rem .8rem;color:var(--muted);background:var(--soft);font-style:italic;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
+.code tr.nrow td{{padding:0}}
+.lnote{{margin:.3rem .8rem .5rem 3.6em;padding:.4rem .7rem;border-left:3px solid var(--accent);background:var(--accent-soft);
+  border-radius:6px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;gap:.55rem;align-items:baseline}}
+.nb{{flex:none;font:700 11px ui-monospace,monospace;color:#fff;background:var(--accent);border-radius:999px;
+  min-width:1.4em;text-align:center;padding:.05rem .3rem}}
+@media (max-width:700px){{.lnote{{margin-left:.6rem}}}}
+.story{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.4rem 1rem .8rem;margin:.9rem 0}}
+.hops li.hasc{{display:block;padding:0}}
+.hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}
+.hop>summary::-webkit-details-marker{{display:none}} .hop>summary::before{{font-size:14px}}
+.hbody{{border-top:1px solid var(--line);padding:.4rem .9rem .8rem}}
+.step>summary::before{{content:"▸";color:var(--accent);font-size:18px;flex:none;width:1rem}} .step[open]>summary::before{{content:"▾"}}
+.codeall{{float:right;font:inherit;font-size:13px;padding:.25rem .8rem;border:1px solid var(--line);border-radius:999px;
+  background:var(--card);color:var(--fg);cursor:pointer}}
+.story h3{{margin:.5rem 0 .6rem}}
+.srow{{display:grid;grid-template-columns:6.2rem 1fr;gap:.7rem;align-items:start;padding:.45rem .6rem;
+  border-left:4px solid var(--line);border-radius:6px;margin:.35rem 0}}
+.srow p{{margin:0}} .srow>*{{min-width:0}}
+.slab{{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding-top:.25rem}}
+.need{{border-color:var(--accent);background:var(--accent-soft)}}
+.obvious{{border-color:var(--muted);background:var(--soft)}}
+.blocked{{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}} .blocked .slab{{color:var(--bad)}}
+.so{{border-color:var(--ok);background:var(--ok-soft)}} .so .slab{{color:var(--ok)}}
+.cost{{border-color:#bf8700;background:var(--warn-soft)}}
+.hops{{list-style:none;margin:0;padding:0}}
+.hops li{{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:var(--card);border:1px solid var(--line);
+  border-radius:8px;padding:.45rem .7rem;position:relative}}
+.hops li+li{{margin-top:1.4rem}}
+.hops li+li::before{{content:"↓";position:absolute;top:-1.35rem;left:1.2rem;color:var(--ok);font-weight:700}}
+.sphase{{font:11px ui-monospace,monospace;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:.05rem .55rem}}
+.stext{{flex:1;min-width:12rem}}
+.sref{{font:12px ui-monospace,monospace;color:var(--muted)}}
+@media (max-width:700px){{.toc{{columns:1}} .loc{{display:none}} .srow{{grid-template-columns:1fr}}}}
 </style>
 <div class=top><span class=pill>{html.escape(repo)}#{number}</span><span>head {head[:7]}</span></div>
 <h1>{html.escape(title)}</h1>
@@ -291,32 +454,29 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 <p class=banner>💬 Ask anything: select code or text on this page and add a note. The answer appears here.</p>
 {f'<h2>Flow</h2>{flow_html(flow)}' if flow else ''}
 {f'<h2>Diagram</h2><pre>{html.escape(diagram)}</pre>' if diagram else ''}
-<h2>Core changes</h2>
-<ol class=toc>{toc}</ol>
+{f'<h2>Stories<button class=codeall type=button>Expand all code</button></h2>{stories}' if stories else ''}
+{f'<h2>Core changes</h2><ol class=toc>{toc}</ol>' if core else ''}
 {core_html}
 {f'<details class=other><summary>Other changes ({len(other)}): tests, docs, config</summary>{other_html}</details>' if other else ''}
 {''.join(wrap)}
 </section>
 {f'<section id=learn><h2>Learn</h2>{learn_part}</section>' if learn_part else ''}
-<script src="{D2H}/js/diff2html-ui-slim.min.js" integrity="{JS_SRI}" crossorigin=anonymous></script>
 <script>
-const draw = el => {{
-  if (el.dataset.done || typeof Diff2HtmlUI === 'undefined') return; el.dataset.done = 1;
-  new Diff2HtmlUI(el, el.textContent, {{outputFormat: 'side-by-side', drawFileList: false, matching: 'lines', colorScheme: 'auto'}}).draw();
-}};
+const openStep = i => {{ for (let d = document.getElementById('s' + i); d; d = d.parentElement.closest('details')) d.open = true; }};
+const codeAll = document.querySelector('.codeall');
+codeAll && codeAll.addEventListener('click', () => {{
+  const open = codeAll.textContent.startsWith('Expand');
+  document.querySelectorAll('#walk details.step').forEach(d => d.open = open);
+  codeAll.textContent = open ? 'Collapse all code' : 'Expand all code';
+}});
 // Tabs: without script both sections stay visible, one under the other.
 const tabs = document.querySelectorAll('.tabs button');
 const show = name => {{
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
   ['walk', 'learn'].forEach(id => {{ const s = document.getElementById(id); if (s) s.hidden = id !== name; }});
-  document.querySelectorAll('#' + name + ' details[open] .d2h').forEach(draw);
 }};
 tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
 if (tabs.length) show(location.hash === '#learn' ? 'learn' : 'walk');
-document.querySelectorAll('details').forEach(d => {{
-  const go = () => d.open && d.querySelectorAll('.d2h').forEach(draw);
-  d.addEventListener('toggle', go); go();
-}});
 </script>
 """
 
