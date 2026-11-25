@@ -49,6 +49,13 @@ scripts/t2pr install && t2pr mode old ~/t2pr-workbench  # kickoff command on you
 
 Gitignored; paths differ per person.
 
+**Add a repo later:** `t2pr repo add <path|git-url>`. A URL is cloned into `repos_root` first. It
+asks one question: is the new repo part of the same set as one of your repos? Pick one, and it
+shows that repo's branch names and rules and reuses them after your yes. Answer no, and it asks for
+the default branch, branch names and rules, each with a value found in git that Enter keeps. It adds
+the entry and keeps the rest of the file. Without a terminal it uses `--name` and
+`--branch-pattern`, else what git shows. Then `kickoff PROJ-123 <name>`.
+
 | Key | What to set |
 |---|---|
 | `tracker:` | `kind: jira` or `kind: github` plus adapter settings; see `repositories.example.yaml` |

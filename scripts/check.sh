@@ -72,6 +72,8 @@ scripts/doctor-fix.sh
 scripts/drift.py
 scripts/drift.sh
 scripts/test-drift.sh
+scripts/repo-add.sh
+scripts/test-repo-add.sh
 install.sh
 .github/skills/start-work/SKILL.md
 .github/skills/start-work/scripts/new-worktree.sh
@@ -124,7 +126,7 @@ fi
 [ -z "$(grep -E 'COPILOT_(AGENT|SKILL)_DIR|\.copilot/(agents|skills)|WORKBENCH_PATH' "$root/scripts/install.sh" || true)" ] || {
   echo "install.sh must not install or rewrite agents and skills" >&2; exit 1;
 }
-for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh scripts/guard.py scripts/deny-args.sh scripts/session-marker.sh scripts/test-guard.sh scripts/t2pr scripts/test-modes.sh scripts/guard-check.sh scripts/test-delivery-skills.sh scripts/test-install.sh scripts/test-doctor.sh scripts/drift.py scripts/drift.sh scripts/test-drift.sh scripts/feedback.sh scripts/test-feedback.sh scripts/lint-docs.py install.sh .github/skills/start-work/scripts/new-worktree.sh .github/skills/finish-work/scripts/worktree-status.sh .github/skills/finish-work/scripts/remove-worktree.sh .github/skills/verify-change/scripts/worktree.sh; do
+for f in .github/skills/tracker/scripts/setup-auth.sh .github/skills/tracker/scripts/check-access.sh scripts/ticket-ref.sh scripts/discover-check.sh scripts/discover-facts.sh scripts/test-discover.sh scripts/pr-page.sh scripts/test-pr-page.sh scripts/guard.py scripts/deny-args.sh scripts/session-marker.sh scripts/test-guard.sh scripts/t2pr scripts/test-modes.sh scripts/guard-check.sh scripts/test-delivery-skills.sh scripts/test-install.sh scripts/test-doctor.sh scripts/drift.py scripts/drift.sh scripts/test-drift.sh scripts/repo-add.sh scripts/test-repo-add.sh scripts/feedback.sh scripts/test-feedback.sh scripts/lint-docs.py install.sh .github/skills/start-work/scripts/new-worktree.sh .github/skills/finish-work/scripts/worktree-status.sh .github/skills/finish-work/scripts/remove-worktree.sh .github/skills/verify-change/scripts/worktree.sh; do
   [ -x "$root/$f" ] || { echo "$f is not executable" >&2; exit 1; }
 done
 "$root/scripts/test-pr-page.sh" >/dev/null || { echo "pr page tests failed" >&2; exit 1; }
@@ -135,6 +137,7 @@ done
 "$root/scripts/test-doctor.sh" >/dev/null || { echo "doctor tests failed" >&2; exit 1; }
 "$root/scripts/test-drift.sh" >/dev/null || { echo "drift tests failed" >&2; exit 1; }
 "$root/scripts/test-feedback.sh" >/dev/null || { echo "feedback tests failed" >&2; exit 1; }
+"$root/scripts/test-repo-add.sh" >/dev/null || { echo "repo-add tests failed" >&2; exit 1; }
 for s in t2pr-feedback feedback-to-ticket; do
   grep -q "^name: $s\$" "$root/.github/skills/$s/SKILL.md" || { echo "bad $s skill name" >&2; exit 1; }
 done
