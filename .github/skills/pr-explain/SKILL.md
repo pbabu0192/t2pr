@@ -110,6 +110,12 @@ chat summary first, then asks questions on the page; a background builder answer
    is not tested in `not_tested`. The format is in the docstring of
    `<workbench>/scripts/pr-visual.py`. Each step picks hunks with `hunks` (strings found in
    them), or unchanged code with `show: [start, end]`.
+   The reader wants the core logic, not only the code:
+   - `flow`: the core logic as a call tree in run order, one call or decision per line, `[N]`
+     at the end links step N.
+   - Each core step: `explain`, the key lines in the code it shows, each with what the line does
+     and why. Skip lines that only move or rename.
+   - Tests, docs, config and pure renames: `kind: "other"`; the page folds them at the end.
 2. Write `context.md` beside it: `Head: <headRefOid>`, `## Summary` (the in-session gist and
    steps, short), `## Sources read` (PR body, ticket, threads, reviews, commits; one per line),
    `## Questions` (empty).

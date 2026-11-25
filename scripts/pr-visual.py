@@ -5,7 +5,10 @@ usage: pr-visual.py <steps.json> [a|b|none]
 
 steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title": "...",
   "gist": "...", "why": "why the PR exists, from the ticket", "example": "...", "diagram": "...",
+  "flow": "the core logic as a call tree; 2 spaces per level; end a line with [N] to link step N",
   "steps": [{"title": "...", "file": "path", "line": 10, "end": 20, "note": "...",
+             "kind": "core|other (default core; other = tests, docs, config: shown folded at the end)",
+             "explain": [{"line": 12, "note": "what this line does and why"}],
              "before": "...", "after": "...",
              "why": [{"text": "...", "tag": "stated|inferred", "source": "PR body|ticket|commit|thread"}],
              "why_not": [{"text": "alternative and why not used", "tag": "...", "source": "..."}],
@@ -114,9 +117,6 @@ def reasons(items, where):
 
 def step_parts(s, i):
     parts = []
-    if s.get("before") or s.get("after"):
-        parts.append(f"<p class=ba><span class=before>{inline(s.get('before', ''))}</span> → "
-                     f"<span class=after>{inline(s.get('after', ''))}</span></p>")
     if s.get("why"):
         parts.append(f"<p><b>Why.</b></p>{reasons(s['why'], f'step {i + 1} why')}")
     if s.get("why_not"):
@@ -124,6 +124,32 @@ def step_parts(s, i):
     if s.get("tests"):
         parts.append(f"<p><b>Tests.</b> {inline(s['tests'])}</p>")
     return "".join(parts)
+
+
+def explain_html(file, notes, where):
+    rows = []
+    for n in notes:
+        isinstance(n.get("line"), int) and n.get("note") or fail(f"{where}: each explain needs a line number and a note")
+        url = f"https://github.com/{repo}/blob/{head}/{file}#L{n['line']}"
+        rows.append(f"<li><a class=ln href=\"{html.escape(url)}\">L{n['line']}</a><span>{inline(n['note'])}</span>")
+    return f"<div class=explain><h4>What the code does</h4><ol>{''.join(rows)}</ol></div>" if rows else ""
+
+
+def flow_html(text):
+    rows = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        depth = (len(line) - len(line.lstrip())) // 2
+        label, link = line.strip(), ""
+        m = re.search(r"\s*\[(\d+)\]\s*$", label)
+        if m:
+            k = int(m.group(1))
+            1 <= k <= len(steps) or fail(f"flow links step {k}, but there are {len(steps)} steps")
+            label = label[:m.start()]
+            link = f" <a class=chip href=#s{k - 1} onclick=\"document.getElementById('s{k - 1}').open=true\">step {k}</a>"
+        rows.append(f"<li style=\"--d:{depth}\"><code>{html.escape(label)}</code>{link}")
+    return f"<ul class=flow>{''.join(rows)}</ul>"
 
 
 threads = spec.get("threads", [])
@@ -156,9 +182,8 @@ def learn_html():
     if core:
         parts.append("<h3>Core change, line by line</h3>")
     for i, c in enumerate(core):
-        notes = "".join(f"<li><code>{html.escape(c['file'])}:{n['line']}</code> {inline(n['note'])}" for n in c.get("notes", []))
-        parts.append(f"<details id=c{i} open><summary><b>{html.escape(c.get('title', c['file']))}</b></summary>"
-                     f"{visual_for(c)}<ul>{notes}</ul></details>")
+        parts.append(f"<details class=card id=c{i} open><summary><b>{html.escape(c.get('title', c['file']))}</b></summary>"
+                     f"{visual_for(c)}{explain_html(c['file'], c.get('notes', []), f'learn core {i + 1}')}</details>")
     parts.append("<h3>Check yourself</h3><p>Write your answer as a note on a question. "
                  "The builder checks it here.</p><ol>")
     for q in quiz:
@@ -168,47 +193,116 @@ def learn_html():
     return "".join(parts)
 
 
+def before_after(s):
+    if not (s.get("before") or s.get("after")):
+        return ""
+    return (f"<p class=ba><span class=before>{inline(s.get('before', ''))}</span> → "
+            f"<span class=after>{inline(s.get('after', ''))}</span></p>")
+
+
+def step_card(s, i):
+    url = f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
+    kind = s.get("kind", "core")
+    kind in ("core", "other") or fail(f"step {i + 1}: kind must be core or other, not {kind!r}")
+    return (f"<details class=\"card step\" id=s{i}{' open' if kind == 'core' else ''}>"
+            f"<summary><span class=num>{i + 1}</span><b>{html.escape(s['title'])}</b>"
+            f"<a class=loc href=\"{html.escape(url)}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
+            f"<p class=note>{inline(s['note'])}</p>{before_after(s)}{visual_for(s)}"
+            f"{explain_html(s['file'], s.get('explain', []), f'step {i + 1}')}"
+            f"<div class=meta>{step_parts(s, i)}</div>"
+            f"<p class=ask>💬 Ask about this step: select any code or text above and add a note.</p></details>")
+
+
 def build_page():
-    blocks, toc = [], []
-    for i, s in enumerate(steps):
-        visual = visual_for(s)
-        url = f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
-        blocks.append(f"<details id=s{i}{' open' if i == 0 else ''}><summary><b>{i + 1}. {html.escape(s['title'])}</b>"
-                      f"<a class=loc href=\"{html.escape(url)}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
-                      f"<p>{inline(s['note'])}</p>{step_parts(s, i)}{visual}</details>")
-        toc.append(f"<li><a href=#s{i} onclick=\"document.getElementById('s{i}').open=true\">{html.escape(s['title'])}</a>")
+    core = [(i, s) for i, s in enumerate(steps) if s.get("kind", "core") == "core"]
+    other = [(i, s) for i, s in enumerate(steps) if s.get("kind", "core") != "core"]
+    core_html = "".join(step_card(s, i) for i, s in core)
+    other_html = "".join(step_card(s, i) for i, s in other)
+    flow = spec.get("flow", "").rstrip()
+    toc = "".join(f"<li><a href=#s{i} onclick=\"document.getElementById('s{i}').open=true\">{html.escape(s['title'])}</a>"
+                  for i, s in core + other)
     learn_part = learn_html()
-    return f"""<!doctype html><meta charset=utf-8><title>PR #{number} {html.escape(title)}</title>
+    wrap = []
+    if threads:
+        wrap.append("<h3>Review threads</h3><ul>" + "".join(
+            f'<li>{inline(t["summary"])} <span class=state>{html.escape(t.get("state", ""))}</span>' for t in threads) + "</ul>")
+    if not_tested:
+        wrap.append(f"<h3>Not tested</h3><p>{inline(not_tested)}</p>")
+    if extra:
+        wrap.append("<h3>Watch for</h3><ul>" + "".join(f"<li>{inline(e)}" for e in extra) + "</ul>")
+    return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>PR #{number} {html.escape(title)}</title>
 <link rel=stylesheet href="{D2H}/css/diff2html.min.css" integrity="{CSS_SRI}" crossorigin=anonymous>
-<style>body{{font:14px -apple-system,sans-serif;max-width:1200px;margin:2em auto;padding:0 1em}}
-details{{border:1px solid #ddd;border-radius:6px;margin:.6em 0;padding:.4em .8em}}
-summary{{cursor:pointer}} .loc{{color:#888;font:12px monospace;margin-left:1em}}
-.rev{{color:#888;font:12px monospace}} pre{{background:#f6f8fa;padding:.8em;overflow:auto;font-size:12px}}
-.tag{{font-size:11px;padding:0 .4em;border-radius:3px}} .stated{{background:#dafbe1}} .inferred{{background:#fff8c5}}
-.src,.state{{color:#888;font-size:12px}} .before{{color:#a40e26}} .after{{color:#116329}}
-.tabs button{{font:inherit;padding:.3em 1em;margin-right:.4em;border:1px solid #ddd;border-radius:6px;background:#fff;cursor:pointer}}
-.tabs button[aria-selected=true]{{background:#0969da;color:#fff;border-color:#0969da}}
-.ans{{border:none;padding:0}} .quiz{{margin:.8em 0}}</style>
-<h2>{html.escape(repo)}#{number} {html.escape(title)}</h2>
-<p class=rev>head {head[:7]}</p>
+<style>
+:root{{--bg:#fff;--fg:#1f2328;--muted:#656d76;--line:#d0d7de;--card:#fff;--soft:#f6f8fa;--accent:#0969da;
+  --accent-soft:#ddf4ff;--ok:#1a7f37;--bad:#cf222e;--warn-soft:#fff8c5;--ok-soft:#dafbe1}}
+@media (prefers-color-scheme:dark){{:root{{--bg:#0d1117;--fg:#e6edf3;--muted:#8d96a0;--line:#30363d;--card:#161b22;
+  --soft:#1c2128;--accent:#4493f8;--accent-soft:#121d2f;--ok:#3fb950;--bad:#f85149;--warn-soft:#3b2e0a;--ok-soft:#12261e}}}}
+*{{box-sizing:border-box}}
+body{{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  max-width:1180px;margin:0 auto;padding:2rem 1rem 4rem}}
+a{{color:var(--accent);text-decoration:none}} a:hover{{text-decoration:underline}}
+code{{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:.1em .35em;border-radius:4px}}
+pre{{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.9rem;overflow:auto;font-size:12.5px}}
+h1{{font-size:1.5rem;margin:.2rem 0}} h2{{font-size:1.15rem;margin:2rem 0 .6rem}} h3{{font-size:1rem;margin:1.4rem 0 .4rem}}
+h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:1rem 0 .4rem}}
+.top{{display:flex;gap:.6rem;align-items:center;color:var(--muted);font:12px ui-monospace,monospace}}
+.pill{{border:1px solid var(--line);border-radius:999px;padding:.05rem .6rem}}
+.hero{{border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:.9rem 1.1rem;margin:1rem 0}}
+.hero p{{margin:.3rem 0}}
+.banner{{border:1px dashed var(--line);border-radius:8px;padding:.5rem .9rem;color:var(--muted);font-size:13.5px}}
+.card{{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:.8rem 0;padding:.2rem 1rem .6rem}}
+.card>summary{{cursor:pointer;list-style:none;display:flex;gap:.6rem;align-items:center;padding:.6rem 0}}
+.card>summary::-webkit-details-marker{{display:none}}
+.num{{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--accent);color:#fff;
+  display:grid;place-items:center;font-size:13px;font-weight:600}}
+.loc{{margin-left:auto;color:var(--muted);font:12px ui-monospace,monospace}}
+.note{{margin:.2rem 0 .8rem}}
+.ba{{font-size:14px}} .before{{color:var(--bad)}} .after{{color:var(--ok)}}
+.explain{{border-top:1px solid var(--line);margin-top:.8rem}}
+.explain ol{{list-style:none;padding:0;margin:0}}
+.explain li{{display:flex;gap:.7rem;padding:.35rem 0;border-bottom:1px solid var(--soft)}}
+.ln{{flex:none;min-width:3.2rem;text-align:center;font:12px ui-monospace,monospace;background:var(--accent-soft);
+  border-radius:4px;padding:.1rem .3rem;height:fit-content}}
+.meta{{font-size:14px}} .meta ul{{margin:.2rem 0 .6rem}}
+.ask{{color:var(--muted);font-size:13px;margin:.8rem 0 0}}
+.flow{{list-style:none;padding:.6rem 1rem;margin:0;background:var(--soft);border:1px solid var(--line);border-radius:8px}}
+.flow li{{padding:.15rem 0 .15rem calc(var(--d) * 1.4rem);position:relative}}
+.flow li code{{background:none;padding:0}}
+.chip{{font-size:12px;background:var(--accent-soft);border-radius:999px;padding:.05rem .55rem;margin-left:.4rem}}
+.toc{{columns:2;font-size:14px;color:var(--muted)}}
+.tag{{font-size:11px;padding:0 .4em;border-radius:3px}} .stated{{background:var(--ok-soft)}} .inferred{{background:var(--warn-soft)}}
+.src,.state{{color:var(--muted);font-size:12px}}
+.other>summary{{cursor:pointer;color:var(--muted);font-weight:600;padding:.4rem 0}}
+.tabs{{display:flex;gap:.4rem;margin:1rem 0}}
+.tabs button{{font:inherit;padding:.35rem 1.1rem;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);cursor:pointer}}
+.tabs button[aria-selected=true]{{background:var(--accent);color:#fff;border-color:var(--accent)}}
+.ans{{border:none;padding:0}} .quiz{{margin:.8em 0}}
+.d2h-wrapper{{font-size:12px}}
+@media (max-width:700px){{.toc{{columns:1}} .loc{{display:none}}}}
+</style>
+<div class=top><span class=pill>{html.escape(repo)}#{number}</span><span>head {head[:7]}</span></div>
+<h1>{html.escape(title)}</h1>
 {'<nav class=tabs><button data-tab=walk aria-selected=true>Walkthrough</button><button data-tab=learn aria-selected=false>Learn</button></nav>' if learn_part else ''}
 <section id=walk>
-<p><b>Gist.</b> {inline(spec['gist'])}</p>
+<div class=hero><p><b>Gist.</b> {inline(spec['gist'])}</p>
 {f'<p><b>Why.</b> {inline(why_pr)}</p>' if why_pr else ''}
-{f'<p><b>Example.</b><br>{lines_html(example)}</p>' if example else ''}
-{f'<pre>{html.escape(diagram)}</pre>' if diagram else ''}
-<ol>{''.join(toc)}</ol>
-{''.join(blocks)}
-{'<p><b>Review threads.</b></p><ul>' + ''.join(f'<li>{inline(t["summary"])} <span class=state>{html.escape(t.get("state", ""))}</span>' for t in threads) + '</ul>' if threads else ''}
-{f'<p><b>Not tested.</b> {inline(not_tested)}</p>' if not_tested else ''}
-{'<ul>' + ''.join(f'<li>{inline(e)}' for e in extra) + '</ul>' if extra else ''}
+{f'<p><b>Example.</b><br>{lines_html(example)}</p>' if example else ''}</div>
+<p class=banner>💬 Ask anything: select code or text on this page and add a note. The answer appears here.</p>
+{f'<h2>Flow</h2>{flow_html(flow)}' if flow else ''}
+{f'<h2>Diagram</h2><pre>{html.escape(diagram)}</pre>' if diagram else ''}
+<h2>Core changes</h2>
+<ol class=toc>{toc}</ol>
+{core_html}
+{f'<details class=other><summary>Other changes ({len(other)}): tests, docs, config</summary>{other_html}</details>' if other else ''}
+{''.join(wrap)}
 </section>
 {f'<section id=learn><h2>Learn</h2>{learn_part}</section>' if learn_part else ''}
 <script src="{D2H}/js/diff2html-ui-slim.min.js" integrity="{JS_SRI}" crossorigin=anonymous></script>
 <script>
 const draw = el => {{
   if (el.dataset.done || typeof Diff2HtmlUI === 'undefined') return; el.dataset.done = 1;
-  new Diff2HtmlUI(el, el.textContent, {{outputFormat: 'side-by-side', drawFileList: false, matching: 'lines'}}).draw();
+  new Diff2HtmlUI(el, el.textContent, {{outputFormat: 'side-by-side', drawFileList: false, matching: 'lines', colorScheme: 'auto'}}).draw();
 }};
 // Tabs: without script both sections stay visible, one under the other.
 const tabs = document.querySelectorAll('.tabs button');
@@ -241,6 +335,8 @@ def build_tour():
                     f"- {r['text']} _({r.get('tag', '')}{', ' + r['source'] if r.get('source') else ''})_" for r in s[key])
         if "show" not in s:
             desc += f"\n\n```diff\n{step_diff(s)[1]}```"
+        if s.get("explain"):
+            desc += "\n\n**What the code does.**\n" + "\n".join(f"- L{n['line']}: {n['note']}" for n in s["explain"])
         lines = content(s["file"]).count("\n") + 1
         step = dict(title=f"{i + 1}. {s['title']}", file=s["file"], contents=content(s["file"]),
                     line=min(s.get("end", s["line"]), lines), description=desc)

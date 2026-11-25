@@ -52,7 +52,10 @@ cat > "$dir/steps.json" <<'EOF'
             "why": [{"text": "match the API name", "tag": "stated", "source": "PR body"},
                     {"text": "fewer mappings", "tag": "inferred"}],
             "why_not": [{"text": "keep x and add an alias: two names for one value", "tag": "inferred"}],
-            "tests": "ATest proves y is set", "hunks": ["int y"]}],
+            "tests": "ATest proves y is set", "hunks": ["int y"],
+            "explain": [{"line": 2, "note": "the field is now `y`"}]},
+           {"title": "Test the rename", "file": "A.java", "line": 2, "note": "Covers y.", "kind": "other", "hunks": ["int y"]}],
+ "flow": "save()\n  rename field [1]",
  "threads": [{"summary": "Reviewer asked about the alias; author said no", "state": "resolved"}],
  "not_tested": "the serializer", "extra": "- Watch: JSON name changes"}
 EOF
@@ -68,8 +71,11 @@ for want in \
   'fewer mappings <span class="tag inferred">inferred</span>' \
   '<b>Why not.</b>' 'keep x and add an alias: two names for one value' \
   '<b>Tests.</b> ATest proves y is set' \
-  '<b>Review threads.</b>' 'Reviewer asked about the alias; author said no <span class=state>resolved</span>' \
-  '<b>Not tested.</b> the serializer'; do
+  '<h3>Review threads</h3>' 'Reviewer asked about the alias; author said no <span class=state>resolved</span>' \
+  '<h3>Not tested</h3><p>the serializer' '<h3>Watch for</h3>' \
+  '<h2>Flow</h2>' '<code>save()</code>' '<code>rename field</code> <a class=chip href=#s0' \
+  'What the code does' '>L2</a><span>the field is now <code>y</code></span>' \
+  '<h2>Core changes</h2>' 'Other changes (1): tests, docs, config' 'Ask about this step' 'Ask anything'; do
   grep -Fq -- "$want" "$page" || no "page missing: $want"
 done
 sed 's/"tag": "inferred"}\]/"tag": "maybe"}]/' "$dir/steps.json" > "$tmp/bad.json"
@@ -77,6 +83,13 @@ cp "$tmp/bad.json" "$tmp/wb/prs/bad.json"
 if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/bad.json" none >/dev/null 2>&1; then
   no "pr-visual.py must reject a why tag other than stated or inferred"
 fi
+for bad in 's/"kind": "other"/"kind": "misc"/' 's/rename field \[1\]/rename field [9]/' 's/"explain": \[{"line": 2, /"explain": [{/'; do
+  sed "$bad" "$dir/steps.json" > "$tmp/wb/prs/bad.json"
+  if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/bad.json" none >/dev/null 2>&1; then
+    no "pr-visual.py must reject: $bad"
+  fi
+done
+grep -Fq '<details class="card step" id=s1>' "$page" || no "an other step must start folded"
 # Level 1 only: no Learn tab.
 for absent in 'data-tab=learn' 'id=learn'; do
   if grep -Fq -- "$absent" "$page"; then no "a level 1 page must not have a Learn tab ($absent)"; fi
@@ -102,7 +115,7 @@ lpage=$tmp/wb/prs/explain.html
 for want in 'data-tab=learn' '<section id=learn><h2>Learn</h2>' '<h3>Concepts</h3>' \
   '<b>Field rename.</b> One name for one value.' 'href="https://docs.oracle.com/javase/specs/">source</a>' \
   '<h3>Design</h3>' 'Rename in place, no alias' '<h3>Core change, line by line</h3>' \
-  '<code>A.java:2</code> the new field name' '<h3>Check yourself</h3>' 'Why no alias?' \
+  '>L2</a><span>the new field name' '<h3>Check yourself</h3>' 'Why no alias?' \
   '<summary>Show answer</summary><p>Two names for one value.</p>' 'Write your answer as a note on a question'; do
   grep -Fq -- "$want" "$lpage" || no "learn page missing: $want"
 done
