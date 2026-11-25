@@ -83,7 +83,7 @@ elif interactive; then
     echo "📝 Your repos:" >&2
     k=0
     for r in $repos; do k=$((k + 1)); printf '   %d) %-26s %s\n' "$k" "$r" "$(entry_value "$r" branch_pattern)" >&2; done
-    a=$(ask "Is $name part of the same set (same branch names and rules) as one of these? Its number, or n" n)
+    a=$(ask "Copy settings from one of these repos? Type its number, or n to set them yourself" n)
     case $a in
       n|N|no) ;;
       *[!0-9]*) echo "   not a number: asking for each value instead" >&2 ;;
@@ -99,7 +99,7 @@ elif interactive; then
     rl=$(printf '%s\n' "$i" | sed -n 's/^      - *//p' | sed 's/^"//; s/"$//' | paste -sd ';' - | sed 's/;/; /g')
     echo "   rules:          ${rl:-none}" >&2
     echo "   default branch: $branch (read from $name, not copied)" >&2
-    case $(ask "Use these for $name? y/n" y) in
+    case $(ask "Copy these to $name? y/n" y) in
       y|Y|yes) pattern=$p; [ -z "$i" ] || instr=$i; how="same as $pick" ;;
       *) pick='' ;;
     esac
