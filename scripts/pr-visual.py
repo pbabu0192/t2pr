@@ -396,7 +396,7 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .story h3{{margin:.5rem 0 .6rem}}
 .srow{{display:grid;grid-template-columns:6.2rem 1fr;gap:.7rem;align-items:start;padding:.45rem .6rem;
   border-left:4px solid var(--line);border-radius:6px;margin:.35rem 0}}
-.srow p{{margin:0}} .srow>*{{min-width:0}} .hbody{{overflow-x:auto}}
+.srow p{{margin:0}} .srow>*{{min-width:0}}
 .slab{{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding-top:.25rem}}
 .need{{border-color:var(--accent);background:var(--accent-soft)}}
 .obvious{{border-color:var(--muted);background:var(--soft)}}
