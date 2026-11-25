@@ -74,7 +74,7 @@ for want in \
   '<h3>Review threads</h3>' 'Reviewer asked about the alias; author said no <span class=state>resolved</span>' \
   '<h3>Not tested</h3><p>the serializer' '<h3>Watch for</h3>' \
   '<h2>Flow</h2>' '<code>save()</code>' '<code>rename field</code> <a class=chip href=#s0' \
-  'What the code does' '>L2</a><span>the field is now <code>y</code></span>' \
+  '<div class=lnote><span class=nb>1</span>the field is now <code>y</code>' '<div class="cl add"><span class=no>2</span><span class=mk>+</span><code>  int y;</code>' \
   '<h2>Core changes</h2>' 'Other changes (1): tests, docs, config' 'Ask about this step' 'Ask anything'; do
   grep -Fq -- "$want" "$page" || no "page missing: $want"
 done
@@ -115,7 +115,7 @@ lpage=$tmp/wb/prs/explain.html
 for want in 'data-tab=learn' '<section id=learn><h2>Learn</h2>' '<h3>Concepts</h3>' \
   '<b>Field rename.</b> One name for one value.' 'href="https://docs.oracle.com/javase/specs/">source</a>' \
   '<h3>Design</h3>' 'Rename in place, no alias' '<h3>Core change, line by line</h3>' \
-  '>L2</a><span>the new field name' '<h3>Check yourself</h3>' 'Why no alias?' \
+  '<span class=nb>1</span>the new field name' '<h3>Check yourself</h3>' 'Why no alias?' \
   '<summary>Show answer</summary><p>Two names for one value.</p>' 'Write your answer as a note on a question'; do
   grep -Fq -- "$want" "$lpage" || no "learn page missing: $want"
 done

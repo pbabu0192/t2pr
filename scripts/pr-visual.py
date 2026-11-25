@@ -34,9 +34,6 @@ Output lands next to steps.json; "none" writes the page without opening it.
 """
 import html, json, pathlib, re, shutil, subprocess, sys
 
-D2H = "https://cdn.jsdelivr.net/npm/diff2html@3.4.56/bundles"
-CSS_SRI = "sha384-PdRCG/+r1waybtXfuDB9Kmv2h7AGoN6WaTZ5OF+ctPeR9BGne0FaKRQnUeGV4nDL"
-JS_SRI = "sha384-WV/85F8QlW9zrU6tCec7YGnPJWFExGkFiGU9Ir/5QHjLhu1jcvhe8XoVdWsCLZ7b"
 
 
 def gh(*args):
@@ -86,13 +83,6 @@ def step_diff(s):
     return header, "".join(picked)
 
 
-def numbered(path, start, end):
-    text = content(path).splitlines()
-    end = min(end, len(text))
-    start <= end or fail(f"{path} has no lines {start}..{end} at {head[:7]}")
-    return "\n".join(f"{i:>5}  {text[i - 1]}" for i in range(start, end + 1))
-
-
 def inline(text):
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
 
@@ -129,15 +119,6 @@ def step_parts(s, i):
     if s.get("tests"):
         parts.append(f"<p><b>Tests.</b> {inline(s['tests'])}</p>")
     return "".join(parts)
-
-
-def explain_html(file, notes, where):
-    rows = []
-    for n in notes:
-        isinstance(n.get("line"), int) and n.get("note") or fail(f"{where}: each explain needs a line number and a note")
-        url = f"https://github.com/{repo}/blob/{head}/{file}#L{n['line']}"
-        rows.append(f"<li><a class=ln href=\"{html.escape(url)}\">L{n['line']}</a><span>{inline(n['note'])}</span>")
-    return f"<div class=explain><h4>What the code does</h4><ol>{''.join(rows)}</ol></div>" if rows else ""
 
 
 STORY_ROWS = (("need", "Need"), ("obvious", "Obvious way"), ("blocked", "Blocked"))
@@ -187,11 +168,78 @@ why_pr = spec.get("why", "").strip()
 learn = spec.get("learn")
 
 
-def visual_for(s):
+def code_rows(s):
+    """(kind, number, text) rows: kind is add, del, ctx or hunk; number is the head line (old line for del)."""
     if "show" in s:
-        return f"<pre class=code>{html.escape(numbered(s['file'], *s['show']))}</pre>"
-    # The plain diff stays visible if diff2html cannot load, e.g. offline.
-    return f"<div class=d2h><pre>{html.escape(''.join(step_diff(s)))}</pre></div>"
+        start, end = s["show"]
+        text = content(s["file"]).splitlines()
+        start <= min(end, len(text)) or fail(f"{s['file']} has no lines {start}..{end} at {head[:7]}")
+        return [("ctx", i, text[i - 1]) for i in range(start, min(end, len(text)) + 1)]
+    rows = []
+    for hunk in re.split(r"(?m)^(?=@@ )", step_diff(s)[1]):
+        m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)", hunk)
+        if not m:
+            continue
+        old, new = int(m.group(1)), int(m.group(2))
+        rows.append(("hunk", None, m.group(3)))
+        for line in hunk.split("\n")[1:]:
+            if line.startswith("\\") or line == "":
+                continue
+            mark, body = line[0], line[1:]
+            if mark == "+":
+                rows.append(("add", new, body)); new += 1
+            elif mark == "-":
+                rows.append(("del", old, body)); old += 1
+            else:
+                rows.append(("ctx", new, body)); old += 1; new += 1
+    return rows
+
+
+def fold_context(rows, keep, edge=2):
+    """Fold runs of more than 2*edge+1 unchanged lines; lines in keep stay."""
+    out, run = [], []
+    def flush():
+        if len(run) > 2 * edge + 1 and not any(no in keep for _, no, _ in run[edge:-edge]):
+            out.extend(run[:edge] + [("skip", len(run) - 2 * edge, "")] + run[-edge:])
+        else:
+            out.extend(run)
+        run.clear()
+    for r in rows:
+        if r[0] == "ctx":
+            run.append(r)
+        else:
+            flush(); out.append(r)
+    flush()
+    return out
+
+
+def code_html(s, notes, where):
+    """The code as one column: removed then added lines, each note right under its line."""
+    for n in notes:
+        isinstance(n.get("line"), int) and n.get("note") or fail(f"{where}: each explain needs a line number and a note")
+    by_line, shown, out = {}, set(), []
+    for k, n in enumerate(notes, 1):
+        by_line.setdefault(n["line"], []).append((k, n["note"]))
+    url = f"https://github.com/{repo}/blob/{head}/{s['file']}"
+    out.append(f"<div class=cfile><a href=\"{html.escape(url)}\">{html.escape(s['file'])}</a></div>")
+    mark = {"add": "+", "del": "−", "ctx": ""}
+    rows = code_rows(s) if "show" in s else fold_context(code_rows(s), set(by_line))
+    for kind, no, text in rows:
+        if kind == "skip":
+            out.append(f"<div class=\"hunk skip\">⋯ {no} unchanged lines</div>")
+            continue
+        if kind == "hunk":
+            out.append(f"<div class=hunk>⋯ {html.escape(text)}</div>")
+            continue
+        out.append(f"<div class=\"cl {kind}\"><span class=no>{no}</span><span class=mk>{mark[kind]}</span>"
+                   f"<code>{html.escape(text) or ' '}</code></div>")
+        if kind != "del" and no in by_line and no not in shown:
+            shown.add(no)
+            out += [f"<div class=lnote><span class=nb>{k}</span>{inline(note)}</div>" for k, note in by_line[no]]
+    rest = [(k, n) for k, n in enumerate(notes, 1) if n["line"] not in shown]
+    out += [f"<div class=lnote><span class=nb>{k}</span><a class=ln href=\"{html.escape(url)}#L{n['line']}\">L{n['line']}</a> "
+            f"{inline(n['note'])}</div>" for k, n in rest]
+    return f"<div class=code>{''.join(out)}</div>"
 
 
 def learn_html():
@@ -215,7 +263,7 @@ def learn_html():
         parts.append("<h3>Core change, line by line</h3>")
     for i, c in enumerate(core):
         parts.append(f"<details class=card id=c{i} open><summary><b>{html.escape(c.get('title', c['file']))}</b></summary>"
-                     f"{visual_for(c)}{explain_html(c['file'], c.get('notes', []), f'learn core {i + 1}')}</details>")
+                     f"{code_html(c, c.get('notes', []), f'learn core {i + 1}')}</details>")
     parts.append("<h3>Check yourself</h3><p>Write your answer as a note on a question. "
                  "The builder checks it here.</p><ol>")
     for q in quiz:
@@ -237,8 +285,8 @@ def step_url(s):
 
 
 def step_body(s, i):
-    return (f"<p class=note>{inline(s['note'])}</p>{before_after(s)}{visual_for(s)}"
-            f"{explain_html(s['file'], s.get('explain', []), f'step {i + 1}')}"
+    return (f"<p class=note>{inline(s['note'])}</p>{before_after(s)}"
+            f"{code_html(s, s.get('explain', []), f'step {i + 1}')}"
             f"<div class=meta>{step_parts(s, i)}</div>"
             f"<p class=ask>💬 Ask about this step: select any code or text above and add a note.</p>")
 
@@ -279,12 +327,11 @@ def build_page():
         wrap.append("<h3>Watch for</h3><ul>" + "".join(f"<li>{inline(e)}" for e in extra) + "</ul>")
     return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>PR #{number} {html.escape(title)}</title>
-<link rel=stylesheet href="{D2H}/css/diff2html.min.css" integrity="{CSS_SRI}" crossorigin=anonymous>
 <style>
 :root{{--bg:#fff;--fg:#1f2328;--muted:#656d76;--line:#d0d7de;--card:#fff;--soft:#f6f8fa;--accent:#0969da;
-  --accent-soft:#ddf4ff;--ok:#1a7f37;--bad:#cf222e;--warn-soft:#fff8c5;--ok-soft:#dafbe1}}
+  --accent-soft:#ddf4ff;--ok:#1a7f37;--bad:#cf222e;--warn-soft:#fff8c5;--ok-soft:#dafbe1;--del-soft:#ffebe9}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#0d1117;--fg:#e6edf3;--muted:#8d96a0;--line:#30363d;--card:#161b22;
-  --soft:#1c2128;--accent:#4493f8;--accent-soft:#121d2f;--ok:#3fb950;--bad:#f85149;--warn-soft:#3b2e0a;--ok-soft:#12261e}}}}
+  --soft:#1c2128;--accent:#4493f8;--accent-soft:#121d2f;--ok:#3fb950;--bad:#f85149;--warn-soft:#3b2e0a;--ok-soft:#12261e;--del-soft:#2d1517}}}}
 *{{box-sizing:border-box}}
 body{{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   max-width:1180px;margin:0 auto;padding:2rem 1rem 4rem}}
@@ -306,11 +353,7 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .loc{{margin-left:auto;color:var(--muted);font:12px ui-monospace,monospace}}
 .note{{margin:.2rem 0 .8rem}}
 .ba{{font-size:14px}} .before{{color:var(--bad)}} .after{{color:var(--ok)}}
-.explain{{border-top:1px solid var(--line);margin-top:.8rem}}
-.explain ol{{list-style:none;padding:0;margin:0}}
-.explain li{{display:flex;gap:.7rem;padding:.35rem 0;border-bottom:1px solid var(--soft)}}
-.ln{{flex:none;min-width:3.2rem;text-align:center;font:12px ui-monospace,monospace;background:var(--accent-soft);
-  border-radius:4px;padding:.1rem .3rem;height:fit-content}}
+.ln{{font:12px ui-monospace,monospace}}
 .meta{{font-size:14px}} .meta ul{{margin:.2rem 0 .6rem}}
 .ask{{color:var(--muted);font-size:13px;margin:.8rem 0 0}}
 .flow{{list-style:none;padding:.6rem 1rem;margin:0;background:var(--soft);border:1px solid var(--line);border-radius:8px}}
@@ -325,10 +368,23 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .tabs button{{font:inherit;padding:.35rem 1.1rem;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);cursor:pointer}}
 .tabs button[aria-selected=true]{{background:var(--accent);color:#fff;border-color:var(--accent)}}
 .ans{{border:none;padding:0}} .quiz{{margin:.8em 0}}
-.d2h-wrapper{{font-size:12px}}
-.hop .d2h-file-diff{{overflow-x:visible}} .hop .d2h-code-linenumber{{position:static;vertical-align:top}}
-.hop .d2h-code-line{{padding:0 .5em;width:auto;white-space:normal;display:flex}}
-.hop .d2h-code-line-prefix{{flex:none;width:1.2em}} .hop .d2h-code-line del,.hop .d2h-code-line ins{{background:none;text-decoration:none}} .hop .d2h-code-line-ctn{{white-space:pre-wrap;word-break:break-word}}
+.code{{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:.7rem 0;
+  font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card)}}
+.cfile{{padding:.35rem .8rem;background:var(--soft);border-bottom:1px solid var(--line);font-weight:600}}
+.cl{{display:grid;grid-template-columns:3.4em 1.5em 1fr}}
+.cl .no{{color:var(--muted);text-align:right;padding-right:.7em;user-select:none;opacity:.8}}
+.cl .mk{{text-align:center;user-select:none;font-weight:700}}
+.cl code{{font:inherit;background:none;padding:0 .8em 0 0;border-radius:0;white-space:pre-wrap;word-break:break-word;
+  padding-left:2ch;text-indent:-2ch}}
+.cl.add{{background:var(--ok-soft)}} .cl.add .mk{{color:var(--ok)}}
+.cl.del{{background:var(--del-soft)}} .cl.del .mk{{color:var(--bad)}} .cl.del code{{color:var(--muted)}}
+.hunk{{padding:.2rem .8rem .2rem 4.9em;color:var(--muted);background:var(--soft);font-style:italic;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}} .hunk:first-of-type{{border-top:none}} .skip{{font-style:normal;font-size:11.5px}}
+.lnote{{margin:.3rem .8rem .5rem 4.9em;padding:.4rem .7rem;border-left:3px solid var(--accent);background:var(--accent-soft);
+  border-radius:6px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;gap:.55rem;align-items:baseline}}
+.nb{{flex:none;font:700 11px ui-monospace,monospace;color:#fff;background:var(--accent);border-radius:999px;
+  min-width:1.4em;text-align:center;padding:.05rem .3rem}}
+@media (max-width:700px){{.lnote,.hunk{{margin-left:.6rem;padding-left:.6rem}}}}
 .story{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.4rem 1rem .8rem;margin:.9rem 0}}
 .hops li.hasc{{display:block;padding:0}}
 .hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}
@@ -375,7 +431,6 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 {''.join(wrap)}
 </section>
 {f'<section id=learn><h2>Learn</h2>{learn_part}</section>' if learn_part else ''}
-<script src="{D2H}/js/diff2html-ui-slim.min.js" integrity="{JS_SRI}" crossorigin=anonymous></script>
 <script>
 const openStep = i => {{ for (let d = document.getElementById('s' + i); d; d = d.parentElement.closest('details')) d.open = true; }};
 const codeAll = document.querySelector('.codeall');
@@ -384,23 +439,14 @@ codeAll && codeAll.addEventListener('click', () => {{
   document.querySelectorAll('#walk details.step').forEach(d => d.open = open);
   codeAll.textContent = open ? 'Collapse all code' : 'Expand all code';
 }});
-const draw = el => {{
-  if (el.dataset.done || typeof Diff2HtmlUI === 'undefined') return; el.dataset.done = 1;
-  new Diff2HtmlUI(el, el.textContent, {{outputFormat: el.closest('.hop') ? 'line-by-line' : 'side-by-side', drawFileList: false, matching: el.closest('.hop') ? 'none' : 'lines', colorScheme: 'auto'}}).draw();
-}};
 // Tabs: without script both sections stay visible, one under the other.
 const tabs = document.querySelectorAll('.tabs button');
 const show = name => {{
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
   ['walk', 'learn'].forEach(id => {{ const s = document.getElementById(id); if (s) s.hidden = id !== name; }});
-  document.querySelectorAll('#' + name + ' details[open] .d2h').forEach(draw);
 }};
 tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
 if (tabs.length) show(location.hash === '#learn' ? 'learn' : 'walk');
-document.querySelectorAll('details').forEach(d => {{
-  const go = () => d.open && d.querySelectorAll('.d2h').forEach(draw);
-  d.addEventListener('toggle', go); go();
-}});
 </script>
 """
 
