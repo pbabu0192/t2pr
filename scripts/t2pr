@@ -401,6 +401,17 @@ cmd_engine() {
     trap 'lock_drop engine' EXIT
     busy=$(live_sessions T2PR_ENGINE_ROOT "$(abs "$dir")")
     if [ -n "$busy" ]; then
+      # Only a session at work blocks a minor update; name just those, so the owner stops the right ones.
+      working=$(printf '%s\n' "$busy" | grep -F '· in_progress' || true)
+      if [ "${idle_ok:-0}" = 1 ] && [ -n "$working" ]; then
+        n=$(printf '%s\n' "$working" | wc -l | tr -d ' ')
+        rest=$(( $(printf '%s\n' "$busy" | wc -l) - n ))
+        others=''
+        [ "$rest" -eq 0 ] || others="
+The other $rest open session(s) can stay open; type /restart in each after the update."
+        die "$n session(s) at work block the update; stop them, or wait until each one asks you a question, then run t2pr update again:
+$working$others"
+      fi
       if [ "${idle_ok:-0}" = 1 ] && sessions_wait "$busy"; then
         restart_hint=1
       else
