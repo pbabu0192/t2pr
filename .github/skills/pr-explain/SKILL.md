@@ -119,10 +119,10 @@ chat summary first, then asks questions on the page; a background builder answer
    them), or unchanged code with `show: [start, end]`.
    The reader wants the core logic, not only the code:
    - `stories`: the session's stories; each concept in `learn` gets its `story`. The page draws
-     them as cards, so never put a story in `diagram` or other plain text. Give each story
-     `steps` (its step numbers in hop order); the page folds their code under the story.
-   - `flow`: the core logic as a call tree in run order, one call or decision per line, `[N]`
-     at the end links step N.
+     them as cards, so never put a story in `diagram` or other plain text. Give each hop
+     with code its `step` number; the page folds that step's code into the hop.
+   - `flow` (only without stories; their hops replace it): the core logic as a call tree in run
+     order, one call or decision per line, `[N]` at the end links step N.
    - Each core step: `explain`, the key lines in the code it shows, each with what the line does
      and why. Skip lines that only move or rename.
    - Tests, docs, config and pure renames: `kind: "other"`; the page folds them at the end.

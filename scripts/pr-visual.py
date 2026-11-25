@@ -5,10 +5,10 @@ usage: pr-visual.py <steps.json> [a|b|none]
 
 steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title": "...",
   "gist": "...", "why": "why the PR exists, from the ticket", "example": "...", "diagram": "...",
-  "flow": "the core logic as a call tree; 2 spaces per level; end a line with [N] to link step N",
+  "flow": "the core logic as a call tree; 2 spaces per level; end a line with [N] to link step N; ignored when there are stories",
   "stories": [{"title": "...", "need": "...", "obvious": "the simple way", "blocked": "why it fails",
-               "so": [{"phase": "build|run|ci|...", "text": "one hop", "ref": "path:line"}], "cost": "...",
-               "steps": [N, ...]}],
+               "so": [{"phase": "build|run|ci|...", "text": "one hop", "ref": "path:line", "step": N}],
+               "cost": "..."}],
   "steps": [{"title": "...", "file": "path", "line": 10, "end": 20, "note": "...",
              "kind": "core|other (default core; other = tests, docs, config: shown folded at the end)",
              "explain": [{"line": 12, "note": "what this line does and why"}],
@@ -20,7 +20,7 @@ steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title":
   "threads": [{"summary": "...", "state": "resolved|open"}],
   "not_tested": "...", "extra": "decisions, tests, watch for; one point per line",
   "learn": {"concepts": [{"name": "...", "explain": "...", "use": "how this PR uses it", "source": "URL",
-                          "story": {same shape as a stories item, no steps}}],
+                          "story": {same shape as a stories item, hops without step}}],
             "design": "boundaries, data flow, trade-offs, alternatives, failure modes; one point per line",
             "core": [{"title": "...", "file": "path", "hunks": [...] or "show": [start, end],
                       "notes": [{"line": 12, "note": "what this line does"}]}],
@@ -28,8 +28,8 @@ steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title":
 "learn" (level 2) adds a Learn tab: every concept needs a source, quiz has 3 to 5 questions.
 All fields except repo, number, head, title, gist and steps[].title/file/line/note are optional.
 A step shows its file's diff hunks (all, or those containing a "hunks" string), or with "show"
-the unchanged lines start..end at the PR head. A story's "steps" (1-based, run order) puts those
-step cards under it; a step belongs to at most one story, the rest stay under Core changes. Fails if the PR head moved since "head".
+the unchanged lines start..end at the PR head. A hop's "step" (1-based) folds that step's code into
+the hop; a step belongs to at most one hop, the rest stay under Core changes. Fails if the PR head moved since "head".
 Output lands next to steps.json; "none" writes the page without opening it.
 """
 import html, json, pathlib, re, shutil, subprocess, sys
@@ -143,7 +143,7 @@ def explain_html(file, notes, where):
 STORY_ROWS = (("need", "Need"), ("obvious", "Obvious way"), ("blocked", "Blocked"))
 
 
-def story_html(st, where, code=""):
+def story_html(st, where, code_for=None):
     st.get("so") or fail(f"{where}: a story needs 'so' hops")
     rows = "".join(f"<div class=\"srow {k}\"><span class=slab>{label}</span><p>{inline(st[k])}</p></div>"
                    for k, label in STORY_ROWS if st.get(k))
@@ -151,13 +151,18 @@ def story_html(st, where, code=""):
     for h in st["so"]:
         ref = f"<span class=sref>{inline(h['ref'])}</span>" if h.get("ref") else ""
         phase = f"<span class=sphase>{html.escape(h['phase'])}</span>" if h.get("phase") else ""
-        hops.append(f"<li>{phase}<span class=stext>{inline(h['text'])}</span>{ref}")
+        row = f"{phase}<span class=stext>{inline(h['text'])}</span>{ref}"
+        k = h.get("step")
+        if k and code_for:
+            hops.append(f"<li class=hasc><details class=\"step hop\" id=s{k - 1}><summary>{row}</summary>"
+                        f"<div class=hbody>{code_for(k)}</div></details>")
+        else:
+            hops.append(f"<li>{row}")
     cost = (f"<div class=\"srow cost\"><span class=slab>Cost</span><p>{inline(st['cost'])}</p></div>"
             if st.get("cost") else "")
     head_ = f"<h3>{html.escape(st['title'])}</h3>" if st.get("title") else ""
     return (f"<div class=story>{head_}{rows}<div class=\"srow so\"><span class=slab>So</span>"
-            f"<ol class=hops>{''.join(hops)}</ol></div>{cost}"
-            f"{f'<div class=scode>{code}</div>' if code else ''}</div>")
+            f"<ol class=hops>{''.join(hops)}</ol></div>{cost}</div>")
 
 
 def flow_html(text):
@@ -227,33 +232,41 @@ def before_after(s):
             f"<span class=after>{inline(s.get('after', ''))}</span></p>")
 
 
-def step_card(s, i, folded=False):
-    url = f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
-    kind = s.get("kind", "core")
-    kind in ("core", "other") or fail(f"step {i + 1}: kind must be core or other, not {kind!r}")
-    return (f"<details class=\"card step\" id=s{i}{' open' if kind == 'core' and not folded else ''}>"
-            f"<summary><span class=num>{i + 1}</span><b>{html.escape(s['title'])}</b>"
-            f"<a class=loc href=\"{html.escape(url)}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
-            f"<p class=note>{inline(s['note'])}</p>{before_after(s)}{visual_for(s)}"
+def step_url(s):
+    return f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
+
+
+def step_body(s, i):
+    return (f"<p class=note>{inline(s['note'])}</p>{before_after(s)}{visual_for(s)}"
             f"{explain_html(s['file'], s.get('explain', []), f'step {i + 1}')}"
             f"<div class=meta>{step_parts(s, i)}</div>"
-            f"<p class=ask>💬 Ask about this step: select any code or text above and add a note.</p></details>")
+            f"<p class=ask>💬 Ask about this step: select any code or text above and add a note.</p>")
+
+
+def step_card(s, i):
+    kind = s.get("kind", "core")
+    kind in ("core", "other") or fail(f"step {i + 1}: kind must be core or other, not {kind!r}")
+    return (f"<details class=\"card step\" id=s{i}{' open' if kind == 'core' else ''}>"
+            f"<summary><span class=num>{i + 1}</span><b>{html.escape(s['title'])}</b>"
+            f"<a class=loc href=\"{html.escape(step_url(s))}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
+            f"{step_body(s, i)}</details>")
 
 
 def build_page():
     owner = {}
     for n, st in enumerate(spec.get("stories", []), 1):
-        for k in st.get("steps", []):
+        for k in (h["step"] for h in st.get("so", []) if "step" in h):
             isinstance(k, int) and 1 <= k <= len(steps) or fail(f"story {n} links step {k}, but there are {len(steps)} steps")
-            k not in owner or fail(f"step {k} is in story {owner[k]} and story {n}")
+            k not in owner or fail(f"step {k} is in two hops (story {owner[k]} and story {n})")
             owner[k] = n
-    stories = "".join(story_html(st, f"story {n}", "".join(step_card(steps[k - 1], k - 1, True) for k in st.get("steps", [])))
-                      for n, st in enumerate(spec.get("stories", []), 1))
+    hop_code = lambda k: (f"<a class=loc href=\"{html.escape(step_url(steps[k - 1]))}\">{html.escape(steps[k - 1]['file'])}"
+                          f":{steps[k - 1]['line']}</a>{step_body(steps[k - 1], k - 1)}")
+    stories = "".join(story_html(st, f"story {n}", hop_code) for n, st in enumerate(spec.get("stories", []), 1))
     core = [(i, s) for i, s in enumerate(steps) if i + 1 not in owner and s.get("kind", "core") == "core"]
     other = [(i, s) for i, s in enumerate(steps) if i + 1 not in owner and s.get("kind", "core") != "core"]
     core_html = "".join(step_card(s, i) for i, s in core)
     other_html = "".join(step_card(s, i) for i, s in other)
-    flow = spec.get("flow", "").rstrip()
+    flow = "" if spec.get("stories") else spec.get("flow", "").rstrip()  # stories already give the chain
     toc = "".join(f"<li><a href=#s{i} onclick=\"openStep({i})\">{html.escape(s['title'])}</a>"
                   for i, s in core + other)
     learn_part = learn_html()
@@ -315,7 +328,10 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .ans{{border:none;padding:0}} .quiz{{margin:.8em 0}}
 .d2h-wrapper{{font-size:12px}}
 .story{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.4rem 1rem .8rem;margin:.9rem 0}}
-.scode{{margin-top:.8rem}}
+.hops li.hasc{{display:block;padding:0}}
+.hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}
+.hop>summary::-webkit-details-marker{{display:none}} .hop>summary::before{{font-size:14px}}
+.hbody{{border-top:1px solid var(--line);padding:.4rem .9rem .8rem}} .hbody>.loc{{float:right}}
 .step>summary::before{{content:"▸";color:var(--accent);font-size:18px;flex:none;width:1rem}} .step[open]>summary::before{{content:"▾"}}
 .codeall{{float:right;font:inherit;font-size:13px;padding:.25rem .8rem;border:1px solid var(--line);border-radius:999px;
   background:var(--card);color:var(--fg);cursor:pointer}}
