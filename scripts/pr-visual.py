@@ -390,7 +390,7 @@ h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}
 .hop>summary::-webkit-details-marker{{display:none}} .hop>summary::before{{font-size:14px}}
 .hbody{{border-top:1px solid var(--line);padding:.4rem .9rem .8rem}}
-.srow.so:has(.hop[open]){{grid-template-columns:1fr}}
+.srow.so{{grid-template-columns:1fr;gap:.5rem}}
 .step>summary::before{{content:"▸";color:var(--accent);font-size:18px;flex:none;width:1rem}} .step[open]>summary::before{{content:"▾"}}
 .codeall{{float:right;font:inherit;font-size:13px;padding:.25rem .8rem;border:1px solid var(--line);border-radius:999px;
   background:var(--card);color:var(--fg);cursor:pointer}}
