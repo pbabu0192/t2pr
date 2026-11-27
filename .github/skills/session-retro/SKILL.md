@@ -1,6 +1,6 @@
 ---
 name: session-retro
-description: Session retro: harvest the lessons (corrections, decisions, dead ends, friction) and propose them. Use when the user says retro, wrap up, what did we learn, or before finish-work.
+description: "Session retro: harvest the lessons (corrections, decisions, dead ends, friction) and propose them. Use when the user says retro, wrap up, what did we learn, or before finish-work."
 ---
 
 # Session retro

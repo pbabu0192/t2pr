@@ -1,6 +1,6 @@
 ---
 name: pr-explain
-description: Explain a pull request in Simplified Technical English: 1 walkthrough, 2 lesson. Use when the user gives a PR link or number and wants to understand it. Read-only.
+description: "Explain a pull request in Simplified Technical English: 1 walkthrough, 2 lesson. Use when the user gives a PR link or number and wants to understand it. Read-only."
 ---
 
 # PR explain
