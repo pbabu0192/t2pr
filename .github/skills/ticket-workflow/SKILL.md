@@ -1,6 +1,6 @@
 ---
 name: ticket-workflow
-description: Ticket workflow: run a tracker ticket (Jira or GitHub) from intake to handoff across repos, or shape an idea into one. Use when starting, resuming, planning or implementing a ticket, or exploring an idea with no ticket.
+description: "Ticket workflow: run a tracker ticket (Jira or GitHub) from intake to handoff across repos, or shape an idea into one. Use when starting, resuming, planning or implementing a ticket, or exploring an idea with no ticket."
 ---
 
 # Ticket workflow

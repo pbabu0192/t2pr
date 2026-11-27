@@ -1,6 +1,6 @@
 ---
 name: verify-change
-description: Verify a change cold: fresh-context verifiers prove claims with runs and sweep breaking points. Use to verify, prove or review a PR, branch or diff, and before claiming work done.
+description: "Verify a change cold: fresh-context verifiers prove claims with runs and sweep breaking points. Use to verify, prove or review a PR, branch or diff, and before claiming work done."
 ---
 
 # Verify Change

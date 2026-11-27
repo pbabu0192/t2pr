@@ -1,6 +1,6 @@
 ---
 name: finish-work
-description: Finish work: guarded worktree teardown after the change landed. Use when the user says finish work, PR merged, remove or tidy worktrees. Run session-retro first.
+description: "Finish work: guarded worktree teardown after the change landed. Use when the user says finish work, PR merged, remove or tidy worktrees. Run session-retro first."
 ---
 
 # Finish work

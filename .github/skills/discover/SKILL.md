@@ -1,6 +1,6 @@
 ---
 name: discover
-description: Discover every viable option before any recommendation: 7 fixed places, one options card. Use in the ticket Discover step, in Explore mode, or on /discover.
+description: "Discover every viable option before any recommendation: 7 fixed places, one options card. Use in the ticket Discover step, in Explore mode, or on /discover."
 ---
 
 # Discover

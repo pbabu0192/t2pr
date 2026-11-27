@@ -1,6 +1,6 @@
 ---
 name: tracker
-description: Tracker access: read tickets, and on approval create or update them (Jira via acli, GitHub Issues via gh), plus linked Confluence pages. Use to log in, read or write tickets, or read linked docs.
+description: "Tracker access: read tickets, and on approval create or update them (Jira via acli, GitHub Issues via gh), plus linked Confluence pages. Use to log in, read or write tickets, or read linked docs."
 ---
 
 # Tracker
