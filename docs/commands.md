@@ -42,21 +42,26 @@ and stops. Nothing reaches the tracker without approval of that exact action.
 
 Explains in ASD-STE100 Simplified Technical English. Read-only: no code leaves the machine.
 
-- **Level 1, `-w`:** gist, an example (before → after), a diagram, logic in run order, why and why
-  not (tagged `stated` or `inferred`), what each test proves, what to watch.
-- **Level 2, `-l`:** level 1, plus a **Learn** tab: concepts with a primary source, design
-  trade-offs, the core change line by line, and 3–5 check-yourself questions (answers hidden until
-  a click). Also writes `learning.md` (in `tasks/<TICKET>/`, or `prs/<repo>-<n>/`).
+- **Level 1, `-w`:** a summary, why, and the numbered changes (before → after); the parts before
+  and after; how the code does each change; what to watch; the review threads. Each reason not
+  in the code is tagged `stated` (with its source) or `inferred`.
+- **Level 2, `-l`:** level 1, plus a **Learn** tab: concepts with a primary source, each linked to
+  the change that uses it, and 3–5 "what would happen if" questions (answers hidden until a
+  click). Also writes `learning.md` (in `tasks/<TICKET>/`, or `prs/<repo>-<n>/`).
 - **The review page** (`prs/<repo>-<n>/explain.html`): right after the chat summary, a background
-  builder (`scripts/pr-page.sh`) builds it, opens it with lavish and notifies you. It starts with
-  a story card per change: need, obvious way, what blocked it, the hops in run order, the cost.
-  Each hop folds open to its code and what the key lines do. Without stories, the page starts
-  with the flow of the core logic. On the Learn tab each concept has a story card too. Tests,
-  docs and config are folded at the end. Select any code or text and add a note to ask about it;
-  the builder answers there, so the chat stays free. A note on a check-yourself question is
-  your answer: the builder says right, partly or wrong, and why.
+  builder (`scripts/pr-page.sh`) builds it, opens it with lavish and notifies you. Top to bottom:
+  why; what this PR does, one numbered line per change; the whole picture before and after;
+  step by step and what happens now, when they help; then **how the code does it**, one chapter
+  per change: a picture (chain, table or before/after), why not the simple way, the code walk
+  (click or scroll to a step and its lines light up beside it), and the cost. "Plain words only"
+  hides the code. A dotted word shows its meaning. Select any code or text and add a note to ask
+  about it; the builder answers in lavish's Conversation panel and keeps the earlier questions in
+  mind for follow-ups. A note on a check-yourself question is your answer: the builder says
+  right, partly or wrong, and why.
 - The builder stops when you close the page or after 60 minutes with no question. `kickoff -w
   --resume <PR>` starts it again on the same page and warns if the PR changed.
+- Needs the safety guard (`t2pr doctor`), which keeps it read-only on GitHub. Without Node.js
+  (npx) you still get the page; you only cannot ask questions on it.
 - A bare PR number uses the current clone's `origin`; outside a clone you pick from registered
   repos. A VS Code CodeTour (needs `vsls-contrib.codetour`) only on request.
 

@@ -20,6 +20,13 @@ hooks = json.load(open(sys.argv[1])).get("hooks", {}).get("preToolUse", [])
 sys.exit(0 if any("scripts/guard.py" in str(h.get("bash", "")) for h in hooks) else 1)
 PY
 
+# prsum runs with --allow-all, and only the hook can block `gh api <path> -X POST` (deny rules
+# match a prefix). Without the hook, prsum must not start.
+if [ "$1" = prsum ] && [ "$ask" = deny ]; then
+  echo 'prsum needs the t2pr safety guard, which keeps it read-only on GitHub. Run: t2pr doctor' >&2
+  exit 1
+fi
+
 awk -v scope="$1" -v ask="$ask" '
   /^[[:space:]]*(#|$)/ { next }
   {

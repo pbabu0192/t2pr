@@ -222,6 +222,9 @@ COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -x "explore 'this' & that" | gre
   exit 1
 }
 # Route flags: -w / -l go to pr-explain, -f to feedback, -h prints the help.
+mkdir -p "$tmp/copilot-home/hooks"
+printf '{"hooks":{"preToolUse":[{"bash":"python3 %s/scripts/guard.py"}]}}\n' "$tmp" > "$tmp/copilot-home/hooks/t2pr-guard.json"
+COPILOT_HOME=$tmp/copilot-home; export COPILOT_HOME   # prsum needs the guard hook
 route_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -w o/r#42 2>&1)
 printf '%s\n' "$route_out" | grep -Fq 'pr-explain skill on o/r#42.' || {
   echo "kickoff -w must explain the PR (got: $route_out)" >&2; exit 1; }
@@ -267,8 +270,6 @@ COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1 | 
   echo "start-ticket.sh must add-dir worktrees_root" >&2
   exit 1
 }
-mkdir -p "$tmp/copilot-home/hooks"
-printf '{"hooks":{"preToolUse":[{"bash":"python3 %s/scripts/guard.py"}]}}\n' "$tmp" > "$tmp/copilot-home/hooks/t2pr-guard.json"
 nohook_out=$(COPILOT_HOME=$tmp/no-copilot-home COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" PROJ-996 example-service 2>&1)
 printf '%s\n' "$nohook_out" | grep -Fq -- '--deny-tool shell(git push:*)' &&
   printf '%s\n' "$nohook_out" | grep -Fq -- '--deny-tool shell(gh pr merge:*)' || {
@@ -468,14 +469,14 @@ EOF
 chmod +x "$tmp/visual-bin/gh"
 printf '#!/bin/sh\nexit 0\n' > "$tmp/visual-bin/code"
 chmod +x "$tmp/visual-bin/code"
-printf '{"repo":"o/r","number":5,"head":"abc123","title":"T","gist":"G","diagram":"a --> b","extra":"- D1","steps":[{"title":"S","file":"A.java","line":2,"note":"N","hunks":["int y"]},{"title":"U","file":"A.java","line":1,"note":"N","show":[1,3]}]}' > "$tmp/visual/steps.json"
+printf '{"repo":"o/r","number":5,"head":"abc123","title":"T","summary":"G","why":"W","watch":[{"title":"D1","level":"Low","text":"t"}],"changes":[{"title":"C","before":"b","after":"a","does":"d","cost":"c","steps":[{"title":"S","file":"A.java","line":2,"note":"N","hunks":["int y"]},{"title":"U","file":"A.java","line":3,"end":3,"note":"N","show":[1,3]}]}]}' > "$tmp/visual/steps.json"
 PATH="$tmp/visual-bin:$PATH" "$tmp/scripts/pr-visual.py" "$tmp/visual/steps.json" none >/dev/null &&
-  grep -Fq '<td class="no add">2</td><td class="c add"><code>  int y;</code>' "$tmp/visual/explain.html" &&
-  grep -Fq '<td class="no ctx">3</td><td class="c ctx"><code>}</code>' "$tmp/visual/explain.html" &&
-  grep -Fq 'a --&gt; b' "$tmp/visual/explain.html" && grep -Fq '<li>D1' "$tmp/visual/explain.html" &&
+  grep -Fq '<div class="r add hl"><span class=no>2</span><span class=sg>+</span><span class=tx>  int y;</span>' "$tmp/visual/explain.html" &&
+  grep -Fq '<div class="r ctx hl"><span class=no>3</span><span class=sg></span><span class=tx>}</span>' "$tmp/visual/explain.html" &&
+  grep -Fq '<b>D1 <span class="lvl Low">Low</span></b>t' "$tmp/visual/explain.html" &&
   grep -Fq 'https://github.com/o/r/blob/abc123/A.java#L2' "$tmp/visual/explain.html" &&
   [ ! -e "$tmp/visual/.tours" ] || {
-  echo "pr-visual.py page must hold its code rows, links and extra points, and skip the tour" >&2
+  echo "pr-visual.py page must hold its code rows, links and watch points, and skip the tour" >&2
   exit 1
 }
 PATH="$tmp/visual-bin:$PATH" "$tmp/scripts/pr-visual.py" "$tmp/visual/steps.json" b >/dev/null &&

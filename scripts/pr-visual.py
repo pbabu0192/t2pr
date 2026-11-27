@@ -1,39 +1,43 @@
 #!/usr/bin/env python3
-"""Build a browser page (a) or a CodeTour (b) for a PR from steps.json, then open it.
+"""Build the review page (a) or a CodeTour (b) for a PR from steps.json, then open it.
 
 usage: pr-visual.py <steps.json> [a|b|none]
 
-steps.json: {"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title": "...",
-  "gist": "...", "why": "why the PR exists, from the ticket", "example": "...", "diagram": "...",
-  "flow": "the core logic as a call tree; 2 spaces per level; end a line with [N] to link step N; ignored when there are stories",
-  "stories": [{"title": "...", "need": "...", "obvious": "the simple way", "blocked": "why it fails",
-               "so": [{"phase": "build|run|ci|...", "text": "one hop", "ref": "path:line", "step": N}],
-               "cost": "..."}],
-  "steps": [{"title": "...", "file": "path", "line": 10, "end": 20, "note": "...",
-             "kind": "core|other (default core; other = tests, docs, config: shown folded at the end)",
-             "explain": [{"line": 12, "note": "what this line does and why"}],
-             "before": "...", "after": "...",
-             "why": [{"text": "...", "tag": "stated|inferred", "source": "PR body|ticket|commit|thread"}],
-             "why_not": [{"text": "alternative and why not used", "tag": "...", "source": "..."}],
-             "tests": "what proves this step",
-             "hunks": ["text in the hunks to show"], "show": [start, end]}],
-  "threads": [{"summary": "...", "state": "resolved|open"}],
-  "not_tested": "...", "extra": "decisions, tests, watch for; one point per line",
-  "learn": {"concepts": [{"name": "...", "explain": "...", "use": "how this PR uses it", "source": "URL",
-                          "story": {same shape as a stories item, hops without step}}],
-            "design": "boundaries, data flow, trade-offs, alternatives, failure modes; one point per line",
-            "core": [{"title": "...", "file": "path", "hunks": [...] or "show": [start, end],
-                      "notes": [{"line": 12, "note": "what this line does"}]}],
-            "quiz": [{"q": "question", "a": "answer"}]}}
-"learn" (level 2) adds a Learn tab: every concept needs a source, quiz has 3 to 5 questions.
-All fields except repo, number, head, title, gist and steps[].title/file/line/note are optional.
-A step shows its file's diff hunks (all, or those containing a "hunks" string), or with "show"
-the unchanged lines start..end at the PR head. A hop's "step" (1-based) folds that step's code into
-the hop; a step belongs to at most one hop, the rest stay under Core changes. Fails if the PR head moved since "head".
+steps.json (text fields take `code` in backticks):
+{"repo": "owner/name", "number": 1, "head": "<headRefOid>", "title": "...", "state": "open|merged|closed",
+ "summary": "the behaviour change in one or two sentences",
+ "why": "why the PR exists, from the ticket", "context": [{"label": "Ticket X-1", "text": "..."}],
+ "terms": {"word": "plain meaning"},
+ "changes": [{"title": "verb first", "before": "...", "after": "...", "does": "one plain line",
+              "picture": PICTURE,
+              "why_not": {"q": "Why not <the simple way>?", "a": "...", "tag": "stated|inferred", "source": "..."},
+              "steps": [{"title": "...", "file": "path", "line": 10, "end": 12, "note": "what these lines do and why",
+                         "hunks": ["text in the hunks to show"] or "show": [start, end]}],
+              "cost": "what now behaves differently, or must be undone later"}],
+ "before": [CHAIN_NODE], "after": [CHAIN_NODE],
+ "sequence": {"title": "...", "lanes": [{"name": "...", "kind": "new"}],
+              "steps": [{"from": 0, "to": 1, "label": "on the arrow", "plain": "one sentence", "fail": true} | {"note": "..."}]},
+ "cases": {"before": "before this PR: ...", "items": [{"when": "...", "steps": ["..."], "result": "ok|warn|fail|skip", "text": "..."}]},
+ "watch": [{"title": "...", "level": "Low|Medium|High", "text": "..."}],
+ "threads": [{"summary": "...", "state": "resolved|open"}],
+ "other": [{"file": "path", "text": "tests, docs, config"}],
+ "learn": {"concepts": [{"name": "...", "explain": "...", "use": "how this PR uses it", "source": "URL",
+                         "picture": PICTURE, "change": N}],
+           "quiz": [{"q": "What would happen if ...?", "a": "..."}]}}
+CHAIN_NODE: {"name": "...", "kind": "new|changed|gone", "link": "what passes to the next node"}
+PICTURE, exactly one of:
+  {"chain": {"items": [{"text": "...", "kind": "new|changed|bad|ok", "step": N}], "note": "..."}}
+  {"table": {"head": ["..."], "rows": [{"mark": "new|changed", "cells": ["text" | {"text", "example", "was", "step"}]}], "note": "..."}}
+  {"compare": {"before": {"label": "...", "text": "..." | "tree": "..."}, "after": {...}, "note": "..."}}
+Required: repo, number, head, title, summary, why, changes (each with title, before, after, does,
+steps, cost; each step with title, file, line, note). A "step": N in a picture is that change's step N.
+A step shows its file's diff hunks (all, or those holding a "hunks" string), or with "show" the
+unchanged lines start..end at the PR head; lines line..end are lit and must be in what it shows.
+learn adds a Learn tab: each concept needs a source; quiz has 3 to 5 questions; "change" links a
+concept to that change's chapter. Fails if the PR head moved since "head".
 Output lands next to steps.json; "none" writes the page without opening it.
 """
 import html, json, pathlib, re, shutil, subprocess, sys
-
 
 
 def gh(*args):
@@ -49,6 +53,8 @@ mode = sys.argv[2] if len(sys.argv) > 2 else "a"
 mode in ("a", "b", "none") or fail(f"mode must be a, b or none, not {mode}")
 out = spec_path.parent
 spec = json.loads(spec_path.read_text())
+for key in ("repo", "number", "head", "title", "summary", "why", "changes"):
+    spec.get(key) or fail(f"steps.json needs {key!r}")
 repo, number, head = spec["repo"], str(spec["number"]), spec["head"]
 
 now = gh("pr", "view", number, "-R", repo, "--json", "headRefOid", "-q", ".headRefOid").strip()
@@ -84,88 +90,12 @@ def step_diff(s):
 
 
 def inline(text):
-    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(str(text)))
 
 
-steps = spec["steps"]
-steps or fail("steps is empty")
-diagram = spec.get("diagram", "").rstrip()
-example = spec.get("example", "").strip()
-not_tested = spec.get("not_tested", "")
-extra = [re.sub(r"^\s*-\s+", "", line).strip() for line in spec.get("extra", "").splitlines() if line.strip()]
-title = spec["title"]
-
-
-def lines_html(text):
-    return "<br>".join(inline(line) for line in text.splitlines())
-
-
-def reasons(items, where):
-    out = []
-    for r in items:
-        tag = r.get("tag", "")
-        tag in ("stated", "inferred") or fail(f"{where}: tag must be stated or inferred, not {tag!r}")
-        src = f" <span class=src>{html.escape(r['source'])}</span>" if r.get("source") else ""
-        out.append(f"<li>{inline(r['text'])} <span class=\"tag {tag}\">{tag}</span>{src}")
-    return "<ul>" + "".join(out) + "</ul>" if out else ""
-
-
-def step_parts(s, i):
-    parts = []
-    if s.get("why"):
-        parts.append(f"<p><b>Why.</b></p>{reasons(s['why'], f'step {i + 1} why')}")
-    if s.get("why_not"):
-        parts.append(f"<p><b>Why not.</b></p>{reasons(s['why_not'], f'step {i + 1} why_not')}")
-    if s.get("tests"):
-        parts.append(f"<p><b>Tests.</b> {inline(s['tests'])}</p>")
-    return "".join(parts)
-
-
-STORY_ROWS = (("need", "Need"), ("obvious", "Obvious way"), ("blocked", "Blocked"))
-
-
-def story_html(st, where, code_for=None):
-    st.get("so") or fail(f"{where}: a story needs 'so' hops")
-    rows = "".join(f"<div class=\"srow {k}\"><span class=slab>{label}</span><p>{inline(st[k])}</p></div>"
-                   for k, label in STORY_ROWS if st.get(k))
-    hops = []
-    for h in st["so"]:
-        ref = f"<span class=sref>{inline(h['ref'])}</span>" if h.get("ref") else ""
-        phase = f"<span class=sphase>{html.escape(h['phase'])}</span>" if h.get("phase") else ""
-        row = f"{phase}<span class=stext>{inline(h['text'])}</span>{ref}"
-        k = h.get("step")
-        if k and code_for:
-            hops.append(f"<li class=hasc><details class=\"step hop\" id=s{k - 1}><summary>{row}</summary>"
-                        f"<div class=hbody>{code_for(k)}</div></details>")
-        else:
-            hops.append(f"<li>{row}")
-    cost = (f"<div class=\"srow cost\"><span class=slab>Cost</span><p>{inline(st['cost'])}</p></div>"
-            if st.get("cost") else "")
-    head_ = f"<h3>{html.escape(st['title'])}</h3>" if st.get("title") else ""
-    return (f"<div class=story>{head_}{rows}<div class=\"srow so\"><span class=slab>So</span>"
-            f"<ol class=hops>{''.join(hops)}</ol></div>{cost}</div>")
-
-
-def flow_html(text):
-    rows = []
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        depth = (len(line) - len(line.lstrip())) // 2
-        label, link = line.strip(), ""
-        m = re.search(r"\s*\[(\d+)\]\s*$", label)
-        if m:
-            k = int(m.group(1))
-            1 <= k <= len(steps) or fail(f"flow links step {k}, but there are {len(steps)} steps")
-            label = label[:m.start()]
-            link = f" <a class=chip href=#s{k - 1} onclick=\"openStep({k - 1})\">step {k}</a>"
-        rows.append(f"<li style=\"--d:{depth}\"><code>{html.escape(label)}</code>{link}")
-    return f"<ul class=flow>{''.join(rows)}</ul>"
-
-
-threads = spec.get("threads", [])
-why_pr = spec.get("why", "").strip()
-learn = spec.get("learn")
+def one_of(value, allowed, where):
+    value in allowed or fail(f"{where} must be one of {', '.join(a or '(none)' for a in allowed)}, not {value!r}")
+    return value
 
 
 def code_rows(s):
@@ -213,302 +143,317 @@ def fold_context(rows, keep, edge=2):
     return out
 
 
-def split_rows(rows):
-    """Pair each block of removed lines with the added lines after it: (kind, left, right) per table row."""
-    out, dels, adds = [], [], []
-    def flush():
-        for i in range(max(len(dels), len(adds))):
-            out.append(("chg", dels[i] if i < len(dels) else None, adds[i] if i < len(adds) else None))
-        dels.clear(); adds.clear()
-    for r in rows:
-        if r[0] == "del":
-            if adds:
-                flush()
-            dels.append(r)
-        elif r[0] == "add":
-            adds.append(r)
-        else:
-            flush(); out.append((r[0], r, r))
-    flush()
-    return out
+def mark(n):
+    return f"<span class=mk>{n}</span>" if n else ""
 
 
-def code_html(s, notes, where):
-    """The code split old | new; rows stay aligned when lines wrap; each note sits under its line."""
-    for n in notes:
-        isinstance(n.get("line"), int) and n.get("note") or fail(f"{where}: each explain needs a line number and a note")
-    by_line, shown = {}, set()
-    for k, n in enumerate(notes, 1):
-        by_line.setdefault(n["line"], []).append((k, n["note"]))
-    url = f"https://github.com/{repo}/blob/{head}/{s['file']}"
-    rows = code_rows(s) if "show" in s else fold_context(code_rows(s), set(by_line))
-    cell = lambda r, side, cls: (f"<td class=\"no {cls}\">{r[1 if side == 'l' else 2]}</td><td class=\"c {cls}\"><code>{html.escape(r[3]) or ' '}</code></td>"
-                                 if r else "<td class=\"no none\"></td><td class=\"c none\"></td>")
-    one = "show" in s
-    span = 2 if one else 4
+def step_ref(n, count, where):
+    if n is None:
+        return None
+    isinstance(n, int) and 1 <= n <= count or fail(f"{where} points to step {n}, but the change has {count} steps")
+    return n
+
+
+# ---------- pictures: the agent combines these for any kind of change ----------
+
+def picture(p, where, count):
+    isinstance(p, dict) and len(p) == 1 and next(iter(p)) in ("chain", "table", "compare") or \
+        fail(f"{where}: a picture is exactly one of chain, table or compare")
+    kind, d = next(iter(p.items()))
+    note = f"<p class=pnote>{inline(d['note'])}</p>" if d.get("note") else ""
+    if kind == "chain":
+        d.get("items") or fail(f"{where}: a chain needs items")
+        boxes = []
+        for i, it in enumerate(d["items"]):
+            k = one_of(it.get("kind", ""), ("", "new", "changed", "bad", "ok"), f"{where} chain item kind")
+            n = step_ref(it.get("step"), count, f"{where} chain item {i + 1}")
+            boxes.append(f"{'<span class=par>→</span>' if i else ''}<span class=\"pbox {k}\">{mark(n)}{inline(it['text'])}</span>")
+        return f"<div class=pchain>{''.join(boxes)}</div>{note}"
+    if kind == "table":
+        d.get("head") and d.get("rows") or fail(f"{where}: a table needs head and rows")
+        def cell(c, i):
+            if isinstance(c, str):
+                return inline(c)
+            n = step_ref(c.get("step"), count, f"{where} table cell")
+            return (f"{mark(n)}{inline(c.get('text', ''))}"
+                    + (f"<span class=ex>{inline(c['example'])}</span>" if c.get("example") else "")
+                    + (f"<span class=was>{inline(c['was'])}</span>" if c.get("was") else ""))
+        rows = []
+        for r in d["rows"]:
+            m = one_of(r.get("mark", ""), ("", "new", "changed"), f"{where} table row mark")
+            badge = f" <span class=\"badge {m}\">{m.upper()}</span>" if m else ""
+            rows.append(f"<tr class=\"{m}\">" + "".join(f"<td>{cell(c, i)}{badge if i == 0 else ''}</td>"
+                                                        for i, c in enumerate(r["cells"])) + "</tr>")
+        head_ = "".join(f"<th>{inline(h)}</th>" for h in d["head"])
+        return f"<table class=ptab><tr>{head_}</tr>{''.join(rows)}</table>{note}"
+    sides = []
+    for side in ("before", "after"):
+        s = d.get(side) or fail(f"{where}: a compare needs before and after")
+        body = f"<pre class=tree>{html.escape(s['tree'])}</pre>" if s.get("tree") else f"<p>{inline(s.get('text', ''))}</p>"
+        sides.append(f"<div class=\"pside {side}\"><h5>{inline(s.get('label', side.title()))}</h5>{body}</div>")
+    return f"<div class=pcmp>{''.join(sides)}</div>{note}"
+
+
+# ---------- the code walk ----------
+
+def code_view(s, num, where):
+    """One step's code: its file's hunks (or shown lines); lines line..end lit, the rest faded."""
+    line, end = s["line"], s.get("end", s["line"])
+    rows = code_rows(s)
+    if "show" not in s:
+        rows = fold_context(rows, set(range(line, end + 1)))
+    lit = {i for i, r in enumerate(rows) if r[0] in ("add", "ctx") and r[2] is not None and line <= r[2] <= end}
+    for i in sorted(lit):  # a lit added line also lights the removed lines it replaces
+        if rows[i][0] == "add":
+            j = i - 1
+            while j >= 0 and rows[j][0] == "add":
+                j -= 1
+            while j >= 0 and rows[j][0] == "del":
+                lit.add(j); j -= 1
+    lit or fail(f"{where}: lines {line}..{end} of {s['file']} are not in the code it shows")
     body = []
-    for kind, left, right in split_rows(rows):
+    for i, (kind, old, new, text) in enumerate(rows):
         if kind == "skip":
-            body.append(f"<tr class=gap><td colspan={span}>⋯ {left[3]} unchanged lines</td></tr>")
-            continue
-        if kind == "hunk":
-            body.append(f"<tr class=gap><td colspan={span}>⋯ {html.escape(left[3])}</td></tr>")
-            continue
-        if kind == "ctx":
-            body.append(f"<tr>{'' if one else cell(left, 'l', 'ctx')}{cell(right, 'r', 'ctx')}</tr>")
+            body.append(f"<div class=\"r gap\">⋯ {text} unchanged lines</div>")
+        elif kind == "hunk":
+            body.append(f"<div class=\"r gap\">⋯ {html.escape(text)}</div>")
         else:
-            body.append(f"<tr>{cell(left, 'l', 'del')}{cell(right, 'r', 'add')}</tr>")
-        no = right[2] if right else None
-        if no in by_line and no not in shown:
-            shown.add(no)
-            body += [f"<tr class=nrow><td colspan={span}><div class=lnote><span class=nb>{k}</span>{inline(note)}</div></td></tr>"
-                     for k, note in by_line[no]]
-    rest = [(k, n) for k, n in enumerate(notes, 1) if n["line"] not in shown]
-    body += [f"<tr class=nrow><td colspan={span}><div class=lnote><span class=nb>{k}</span><a class=ln href=\"{html.escape(url)}#L{n['line']}\">"
-             f"L{n['line']}</a> {inline(n['note'])}</div></td></tr>" for k, n in rest]
-    cols = "<col class=nw><col>" * (span // 2)
-    return (f"<div class=code><div class=cfile><a href=\"{html.escape(url)}\">{html.escape(s['file'])}</a></div>"
-            f"<table><colgroup>{cols}</colgroup>{''.join(body)}</table></div>")
+            sign = {"add": "+", "del": "−"}.get(kind, "")
+            body.append(f"<div class=\"r {kind}{' hl' if i in lit else ''}\"><span class=no>{new or ''}</span>"
+                        f"<span class=sg>{sign}</span><span class=tx>{html.escape(text)}</span></div>")
+    url = f"https://github.com/{repo}/blob/{head}/{s['file']}#L{line}" + (f"-L{end}" if end != line else "")
+    return (f"<div class=cv><div class=fh><a href=\"{html.escape(url)}\">{html.escape(s['file'])}</a></div>"
+            f"<div class=rows>{''.join(body)}</div><div class=pn>{mark(num)}<span>{inline(s['note'])}</span></div></div>")
+
+
+def chapter(ch, c):
+    where = f"change {c + 1}"
+    for key in ("title", "before", "after", "does", "steps", "cost"):
+        ch.get(key) or fail(f"{where} needs {key!r}")
+    steps = ch["steps"]
+    buttons, templates = [], []
+    for k, s in enumerate(steps):
+        for key in ("title", "file", "line", "note"):
+            s.get(key) or fail(f"{where} step {k + 1} needs {key!r}")
+        rng = f"{s['line']}" + (f"–{s['end']}" if s.get("end", s["line"]) != s["line"] else "")
+        buttons.append(f"<button type=button class=sc data-c={c} data-k={k}>{mark(k + 1)}<b>{inline(s['title'])}</b>"
+                       f"<span class=pl>{inline(s['note'])}</span><span class=sref>{html.escape(s['file'])}:{rng}</span></button>")
+        templates.append(f"<template id=code-{c}-{k}>{code_view(s, k + 1, f'{where} step {k + 1}')}</template>")
+    pic = f"<div class=pic>{picture(ch['picture'], where, len(steps))}</div>" if ch.get("picture") else ""
+    why = ""
+    if ch.get("why_not"):
+        w = ch["why_not"]
+        w.get("q") and w.get("a") or fail(f"{where}: why_not needs q and a")
+        tag = one_of(w.get("tag"), ("stated", "inferred"), f"{where} why_not tag")
+        src = f", {html.escape(w['source'])}" if w.get("source") else ""
+        why = (f"<div class=whyline><p class=wq>{inline(w['q'])}</p>"
+               f"<p class=wa>{inline(w['a'])} <span class=\"tag {tag}\">{tag}{src}</span></p></div>")
+    first = templates[0].split(">", 1)[1].rsplit("</template>", 1)[0]  # the first step shows without script
+    return (f"<div class=chap id=ch{c + 1}><h3><span class=cnum>{c + 1}</span>{inline(ch['title'])}</h3>"
+            f"<p class=does>{inline(ch['does'])}</p>{pic}{why}"
+            f"<div class=cwalk><div>{''.join(buttons)}</div><div class=cpanel id=cv{c}>{first}</div></div>"
+            f"<p class=cost><b>Costs:</b> {inline(ch['cost'])}</p>{''.join(templates)}</div>")
+
+
+# ---------- the other sections ----------
+
+def chain(nodes, where):
+    out = []
+    for i, n in enumerate(nodes):
+        k = one_of(n.get("kind", ""), ("", "new", "changed", "gone"), f"{where} kind")
+        badge = f"<span class=\"badge {k}\">{k.upper()}</span>" if k in ("new", "changed") else ""
+        out.append(f"<span class=\"node {k}\">{inline(n['name'])}{badge}</span>")
+        if n.get("link") and i < len(nodes) - 1:
+            out.append(f"<span class=link>↓ {inline(n['link'])}</span>")
+    return f"<div class=chain>{''.join(out)}</div>"
+
+
+def seq_svg(seq):
+    lanes, items = seq["lanes"], seq["steps"]
+    W, top, step = 156, 40, 36
+    H, width = top + len(items) * step + 14, len(lanes) * W
+    x = lambda i: W // 2 + i * W
+    e = html.escape
+    s = [f"<svg viewBox=\"0 0 {width} {H}\" width=\"{width}\" role=img aria-label=\"{e(seq['title'])}\">"
+         "<defs><marker id=ok viewBox=\"0 0 8 8\" refX=7 refY=4 markerWidth=7 markerHeight=7 orient=auto-start-reverse>"
+         "<path d=\"M0,0 L8,4 L0,8 z\" fill=\"var(--accent)\"/></marker>"
+         "<marker id=bad viewBox=\"0 0 8 8\" refX=7 refY=4 markerWidth=7 markerHeight=7 orient=auto-start-reverse>"
+         "<path d=\"M0,0 L8,4 L0,8 z\" fill=\"var(--bad)\"/></marker></defs>"]
+    for i, l in enumerate(lanes):
+        s.append(f"<rect class=\"lh {e(l.get('kind', ''))}\" x={x(i) - 72} y=4 width=144 height=28 rx=6 />"
+                 f"<text x={x(i)} y=22 text-anchor=middle font-weight=600>{e(l['name'])}</text>"
+                 f"<line class=life x1={x(i)} y1=32 x2={x(i)} y2={H - 4} />")
+    num = 0
+    for k, it in enumerate(items):
+        y = top + 18 + k * step
+        if "note" in it:
+            s.append(f"<rect class=note x=8 y={y - 15} width={width - 16} height=20 rx=4 /><text class=nt x=16 y={y - 1}>{e(it['note'])}</text>")
+            continue
+        a, b = it["from"], it["to"]
+        0 <= a < len(lanes) and 0 <= b < len(lanes) or fail(f"sequence step {k + 1} points to a lane that does not exist")
+        num += 1
+        fail_ = it.get("fail")
+        col, mk_, cls = ("var(--bad)", "bad", " fail") if fail_ else ("var(--accent)", "ok", "")
+        label = e(it.get("label", ""))
+        if a == b:
+            s.append(f"<path d=\"M{x(a)},{y - 8} h26 v14 h-23\" fill=none stroke=\"{col}\" stroke-width=1.5 marker-end=\"url(#{mk_})\"/>"
+                     f"<text class=\"mt{cls}\" x={x(a) + 32} y={y + 3}>{label}</text>")
+            dx = x(a) - 14
+        else:
+            s.append(f"<line x1={x(a)} y1={y} x2={x(b) + (-3 if b > a else 3)} y2={y} stroke=\"{col}\" stroke-width=1.5 marker-end=\"url(#{mk_})\"/>"
+                     f"<text class=\"mt{cls}\" x={(x(a) + x(b)) // 2} y={y - 6} text-anchor=middle>{label}</text>")
+            dx = min(x(a), x(b)) + 14
+        s.append(f"<circle class=\"dot{cls}\" cx={dx} cy={y - 10} r=8 /><text class=dn x={dx} y={y - 6.5} text-anchor=middle>{num}</text>")
+    s.append("</svg>")
+    steps, n = [], 0
+    for it in items:
+        if "note" in it:
+            steps.append(f"<li class=note>{inline(it['note'])}</li>")
+        else:
+            n += 1
+            steps.append(f"<li class=\"{'fail' if it.get('fail') else ''}\"><span class=n>{n}</span><span>{inline(it.get('plain', ''))}</span></li>")
+    return f"<div class=seqwrap><div class=seq>{''.join(s)}</div><ol class=steps>{''.join(steps)}</ol></div>"
+
+
+def sec(id_, title, how, body):
+    return f"<h2 id={id_}>{html.escape(title)}</h2><p class=how>{how}</p>{body}"
+
+
+LEGEND = ("<p class=legend><span><i class=sw style=\"border-color:var(--new);background:var(--new-soft)\"></i>new in this PR</span>"
+          "<span><i class=sw style=\"border-color:var(--warn);background:var(--warn-soft)\"></i>changed by this PR</span>"
+          "<span><i class=sw style=\"border-color:var(--line)\"></i>not changed</span></p>")
+
+
+def walk_html():
+    changes = spec["changes"]
+    rows = "".join(f"<li><span class=cnum>{c + 1}</span><div><h3>{inline(ch['title'])}</h3><div class=ba>"
+                   f"<span class=bl>Before</span><span class=bt>{inline(ch.get('before', ''))}</span>"
+                   f"<span class=al>After</span><span>{inline(ch.get('after', ''))}</span></div></div>"
+                   f"<button type=button class=howbtn data-go=ch{c + 1}>How ↓</button></li>" for c, ch in enumerate(changes))
+    whole = ""
+    if spec.get("before") and spec.get("after"):
+        whole = (f"<h3 class=sub2>The whole picture</h3><p class=how>Read top to bottom. Each arrow says what passes to the next part.</p>"
+                 f"<div class=cols><div class=\"col before\"><h4>Before</h4>{chain(spec['before'], 'before')}</div>"
+                 f"<div class=\"col after\"><h4>After</h4>{chain(spec['after'], 'after')}</div></div>{LEGEND}")
+    count = f"{len(changes)} change{'s' if len(changes) > 1 else ''}"
+    parts = [("does", "What this PR does", sec("does", "What this PR does",
+              f"{count}. Each has a number; the same number is its chapter in “How the code does it”.",
+              f"<ol class=changes>{rows}</ol>{whole}"))]
+    if spec.get("sequence"):
+        sq = spec["sequence"]
+        parts.append(("seqh", sq["title"], sec("seqh", sq["title"],
+                      "Each column is one part of the system. Arrows go down in time order; the numbers match the steps on the right. Red is a failure path.",
+                      seq_svg(sq))))
+    if spec.get("cases"):
+        cs = spec["cases"]
+        cards = "".join(
+            f"<div class=case><span class=when>{inline(it['when'])}</span><div class=csteps>"
+            + "".join(f"{'→' if i else ''}<span class=s>{inline(t)}</span>" for i, t in enumerate(it.get("steps", [])))
+            + f"</div><span class=\"end {one_of(it.get('result'), ('ok', 'warn', 'fail', 'skip'), 'case result')}\">{inline(it['text'])}</span></div>"
+            for it in cs["items"])
+        before = f"<p class=beforeall>{inline(cs['before'])}</p>" if cs.get("before") else ""
+        parts.append(("now", "What happens now", sec("now", "What happens now", "One card per situation: the steps, then the result.",
+                      f"{before}<div class=cases>{cards}</div>")))
+    parts.append(("how", "How the code does it", sec("how", "How the code does it",
+                  "One chapter per change. Click a step, or scroll to it: the code beside it shows that file and lights up its lines. "
+                  "A number in a picture is the step with the same number.",
+                  "<div class=plainbar><button type=button id=plain>Plain words only</button>"
+                  "<span>hides the code and shows what each step does in words</span></div>"
+                  + "".join(chapter(ch, c) for c, ch in enumerate(changes)))))
+    if spec.get("watch"):
+        items = "".join(f"<div class=w><b>{inline(w['title'])} <span class=\"lvl {one_of(w.get('level'), ('Low', 'Medium', 'High'), 'watch level')}\">"
+                        f"{w['level']}</span></b>{inline(w['text'])}</div>" for w in spec["watch"])
+        parts.append(("watch", "Watch for", sec("watch", "Watch for", "What could behave differently after the merge, and how likely it is to matter.",
+                      f"<div class=watch>{items}</div>")))
+    threads = spec.get("threads", [])
+    items = "".join(f"<li><span class=\"st {one_of(t.get('state'), ('resolved', 'open'), 'thread state')}\">{t['state']}</span>"
+                    f"<span>{inline(t['summary'])}</span></li>" for t in threads)
+    parts.append(("threads", "Review threads", sec("threads", "Review threads", "What reviewers asked, and if it is settled.",
+                  f"<ul class=threads>{items}</ul>" if threads else "<p class=nothing>No review comments yet.</p>")))
+    toc = "".join(f"<button type=button data-go={i}>{html.escape(t)} ↓</button>" for i, t, _ in parts)
+    ctx = "".join(f"<li><b>{inline(x['label'])}</b>: {inline(x['text'])}</li>" for x in spec.get("context", []))
+    other = spec.get("other", [])
+    other_html = (f"<details class=other><summary>Other changes ({len(other)} file{'s' if len(other) > 1 else ''})</summary><ul>"
+                  + "".join(f"<li><code>{html.escape(o['file'])}</code>: {inline(o['text'])}</li>" for o in other)
+                  + "</ul></details>") if other else ""
+    return (f"<nav class=toc aria-label=\"Jump to a section\"><span class=tocl>Jump to:</span>"
+            f"<button type=button data-go=why>Why ↓</button>{toc}</nav>"
+            f"<div class=whyfull id=why><span class=k>Why</span><p>{inline(spec['why'])}</p>{f'<ul class=ctx>{ctx}</ul>' if ctx else ''}</div>"
+            + "".join(p for _, _, p in parts) + other_html
+            + "<div class=ask>💬 Anything unclear? Select any word or part of this page and add a note. "
+              "The answer appears in the Conversation panel beside the page.</div>")
 
 
 def learn_html():
+    learn = spec.get("learn")
     if not learn:
         return ""
-    concepts, core, quiz = learn.get("concepts", []), learn.get("core", []), learn.get("quiz", [])
-    for c in concepts:
-        c.get("source") or fail(f"learn concept {c.get('name', '?')!r} needs a primary source")
+    concepts, quiz = learn.get("concepts", []), learn.get("quiz", [])
     3 <= len(quiz) <= 5 or fail(f"learn quiz needs 3 to 5 questions, not {len(quiz)}")
-    parts = ["<h3>Concepts</h3>"] if concepts else []
+    parts = ["<p class=how>The ideas behind this PR, then questions to check yourself.</p>"]
     for c in concepts:
-        parts.append(f"<p><b>{html.escape(c['name'])}.</b> {inline(c.get('explain', ''))}"
-                     f"{'<br><i>In this PR:</i> ' + inline(c['use']) if c.get('use') else ''}"
-                     f" <a class=src href=\"{html.escape(c['source'])}\">source</a></p>")
-        if c.get("story"):
-            parts.append(story_html(c["story"], f"concept {c['name']!r} story"))
-    design = [re.sub(r"^\s*-\s+", "", l).strip() for l in learn.get("design", "").splitlines() if l.strip()]
-    if design:
-        parts.append("<h3>Design</h3><ul>" + "".join(f"<li>{inline(d)}" for d in design) + "</ul>")
-    if core:
-        parts.append("<h3>Core change, line by line</h3>")
-    for i, c in enumerate(core):
-        parts.append(f"<details class=card id=c{i} open><summary><b>{html.escape(c.get('title', c['file']))}</b></summary>"
-                     f"{code_html(c, c.get('notes', []), f'learn core {i + 1}')}</details>")
-    parts.append("<h3>Check yourself</h3><p>Write your answer as a note on a question. "
-                 "The builder checks it here.</p><ol>")
-    for q in quiz:
-        parts.append(f"<li class=quiz><p>{inline(q['q'])}</p>"
-                     f"<details class=ans><summary>Show answer</summary><p>{inline(q['a'])}</p></details>")
-    parts.append("</ol>")
+        name = c.get("name", "?")
+        c.get("source") or fail(f"learn concept {name!r} needs a primary source")
+        go = ""
+        if c.get("change"):
+            n = c["change"]
+            isinstance(n, int) and 1 <= n <= len(spec["changes"]) or fail(f"learn concept {name!r} links change {n}, but there are {len(spec['changes'])}")
+            go = f"<button type=button class=learngo data-go=ch{n}>See it in the code: change {n} ↓</button>"
+        pic = f"<div class=pic>{picture(c['picture'], f'learn concept {name!r}', 0)}</div>" if c.get("picture") else ""
+        use = f"<p><b>In this PR:</b> {inline(c['use'])}</p>" if c.get("use") else ""
+        parts.append(f"<div class=concept><h3>{inline(name)}</h3><p>{inline(c.get('explain', ''))} "
+                     f"<a class=src href=\"{html.escape(c['source'])}\">Source</a></p>{use}{pic}{go}</div>")
+    parts.append("<h3>Check yourself</h3><p class=how>Write your answer as a note on a question. "
+                 "The answer in the Conversation panel says if it is right, partly right or wrong, and why.</p>")
+    parts += [f"<div class=quiz><p>{i}. {inline(q['q'])}</p><details><summary>Show answer</summary>{inline(q['a'])}</details></div>"
+              for i, q in enumerate(quiz, 1)]
     return "".join(parts)
 
 
-def before_after(s):
-    if not (s.get("before") or s.get("after")):
-        return ""
-    return (f"<p class=ba><span class=before>{inline(s.get('before', ''))}</span> → "
-            f"<span class=after>{inline(s.get('after', ''))}</span></p>")
-
-
-def step_url(s):
-    return f"https://github.com/{repo}/blob/{head}/{s['file']}#L{s['line']}" + (f"-L{s['end']}" if "end" in s else "")
-
-
-def step_body(s, i):
-    return (f"<p class=note>{inline(s['note'])}</p>{before_after(s)}"
-            f"{code_html(s, s.get('explain', []), f'step {i + 1}')}"
-            f"<div class=meta>{step_parts(s, i)}</div>"
-            f"<p class=ask>💬 Ask about this step: select any code or text above and add a note.</p>")
-
-
-def step_card(s, i):
-    kind = s.get("kind", "core")
-    kind in ("core", "other") or fail(f"step {i + 1}: kind must be core or other, not {kind!r}")
-    return (f"<details class=\"card step\" id=s{i}{' open' if kind == 'core' else ''}>"
-            f"<summary><span class=num>{i + 1}</span><b>{html.escape(s['title'])}</b>"
-            f"<a class=loc href=\"{html.escape(step_url(s))}\">{html.escape(s['file'])}:{s['line']}</a></summary>"
-            f"{step_body(s, i)}</details>")
-
-
 def build_page():
-    owner = {}
-    for n, st in enumerate(spec.get("stories", []), 1):
-        for k in (h["step"] for h in st.get("so", []) if "step" in h):
-            isinstance(k, int) and 1 <= k <= len(steps) or fail(f"story {n} links step {k}, but there are {len(steps)} steps")
-            k not in owner or fail(f"step {k} is in two hops (story {owner[k]} and story {n})")
-            owner[k] = n
-    hop_code = lambda k: step_body(steps[k - 1], k - 1)
-    stories = "".join(story_html(st, f"story {n}", hop_code) for n, st in enumerate(spec.get("stories", []), 1))
-    core = [(i, s) for i, s in enumerate(steps) if i + 1 not in owner and s.get("kind", "core") == "core"]
-    other = [(i, s) for i, s in enumerate(steps) if i + 1 not in owner and s.get("kind", "core") != "core"]
-    core_html = "".join(step_card(s, i) for i, s in core)
-    other_html = "".join(step_card(s, i) for i, s in other)
-    flow = "" if spec.get("stories") else spec.get("flow", "").rstrip()  # stories already give the chain
-    toc = "".join(f"<li><a href=#s{i} onclick=\"openStep({i})\">{html.escape(s['title'])}</a>"
-                  for i, s in core + other)
-    learn_part = learn_html()
-    wrap = []
-    if threads:
-        wrap.append("<h3>Review threads</h3><ul>" + "".join(
-            f'<li>{inline(t["summary"])} <span class=state>{html.escape(t.get("state", ""))}</span>' for t in threads) + "</ul>")
-    if not_tested:
-        wrap.append(f"<h3>Not tested</h3><p>{inline(not_tested)}</p>")
-    if extra:
-        wrap.append("<h3>Watch for</h3><ul>" + "".join(f"<li>{inline(e)}" for e in extra) + "</ul>")
-    return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>PR #{number} {html.escape(title)}</title>
-<style>
-:root{{--bg:#fff;--fg:#1f2328;--muted:#656d76;--line:#d0d7de;--card:#fff;--soft:#f6f8fa;--accent:#0969da;
-  --accent-soft:#ddf4ff;--ok:#1a7f37;--bad:#cf222e;--warn-soft:#fff8c5;--ok-soft:#dafbe1;--del-soft:#ffebe9}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#0d1117;--fg:#e6edf3;--muted:#8d96a0;--line:#30363d;--card:#161b22;
-  --soft:#1c2128;--accent:#4493f8;--accent-soft:#121d2f;--ok:#3fb950;--bad:#f85149;--warn-soft:#3b2e0a;--ok-soft:#12261e;--del-soft:#2d1517}}}}
-*{{box-sizing:border-box}}
-body{{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-  max-width:1180px;margin:0 auto;padding:2rem 1rem 4rem}}
-a{{color:var(--accent);text-decoration:none}} a:hover{{text-decoration:underline}}
-code{{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:.1em .35em;border-radius:4px}}
-pre{{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.9rem;overflow:auto;font-size:12.5px}}
-h1{{font-size:1.5rem;margin:.2rem 0}} h2{{font-size:1.15rem;margin:2rem 0 .6rem}} h3{{font-size:1rem;margin:1.4rem 0 .4rem}}
-h4{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:1rem 0 .4rem}}
-.top{{display:flex;gap:.6rem;align-items:center;color:var(--muted);font:12px ui-monospace,monospace}}
-.pill{{border:1px solid var(--line);border-radius:999px;padding:.05rem .6rem}}
-.hero{{border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:.9rem 1.1rem;margin:1rem 0}}
-.hero p{{margin:.3rem 0}}
-.banner{{border:1px dashed var(--line);border-radius:8px;padding:.5rem .9rem;color:var(--muted);font-size:13.5px}}
-.card{{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:.8rem 0;padding:.2rem 1rem .6rem}}
-.card>summary{{cursor:pointer;list-style:none;display:flex;gap:.6rem;align-items:center;padding:.6rem 0}}
-.card>summary::-webkit-details-marker{{display:none}}
-.num{{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--accent);color:#fff;
-  display:grid;place-items:center;font-size:13px;font-weight:600}}
-.loc{{margin-left:auto;color:var(--muted);font:12px ui-monospace,monospace}}
-.note{{margin:.2rem 0 .8rem}}
-.ba{{font-size:14px}} .before{{color:var(--bad)}} .after{{color:var(--ok)}}
-.ln{{font:12px ui-monospace,monospace}}
-.meta{{font-size:14px}} .meta ul{{margin:.2rem 0 .6rem}}
-.ask{{color:var(--muted);font-size:13px;margin:.8rem 0 0}}
-.flow{{list-style:none;padding:.6rem 1rem;margin:0;background:var(--soft);border:1px solid var(--line);border-radius:8px}}
-.flow li{{padding:.15rem 0 .15rem calc(var(--d) * 1.4rem);position:relative}}
-.flow li code{{background:none;padding:0}}
-.chip{{font-size:12px;background:var(--accent-soft);border-radius:999px;padding:.05rem .55rem;margin-left:.4rem}}
-.toc{{columns:2;font-size:14px;color:var(--muted)}}
-.tag{{font-size:11px;padding:0 .4em;border-radius:3px}} .stated{{background:var(--ok-soft)}} .inferred{{background:var(--warn-soft)}}
-.src,.state{{color:var(--muted);font-size:12px}}
-.other>summary{{cursor:pointer;color:var(--muted);font-weight:600;padding:.4rem 0}}
-.tabs{{display:flex;gap:.4rem;margin:1rem 0}}
-.tabs button{{font:inherit;padding:.35rem 1.1rem;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);cursor:pointer}}
-.tabs button[aria-selected=true]{{background:var(--accent);color:#fff;border-color:var(--accent)}}
-.ans{{border:none;padding:0}} .quiz{{margin:.8em 0}}
-.code{{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:.7rem 0;
-  font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card)}}
-.cfile{{padding:.35rem .8rem;background:var(--soft);border-bottom:1px solid var(--line);font-weight:600}}
-.code table{{width:100%;border-collapse:collapse;table-layout:fixed}}
-.code col.nw{{width:3.4em}}
-.code td{{padding:0;vertical-align:top}}
-.code td.no{{color:var(--muted);text-align:right;padding-right:.6em;user-select:none;opacity:.8}}
-.code td.c code{{display:block;font:inherit;background:none;padding:0 .7em 0 .3em;border-radius:0;white-space:pre-wrap;
-  word-break:break-word;padding-left:calc(.3em + 2ch);text-indent:-2ch}}
-.code td.c+td.no{{border-left:1px solid var(--line)}}
-.code .add{{background:var(--ok-soft)}} .code .del{{background:var(--del-soft)}} .code .none{{background:var(--soft)}}
-.code tr.gap td{{padding:.2rem .8rem;color:var(--muted);background:var(--soft);font-style:italic;
-  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}}
-.code tr.nrow td{{padding:0}}
-.lnote{{margin:.3rem .8rem .5rem 3.6em;padding:.4rem .7rem;border-left:3px solid var(--accent);background:var(--accent-soft);
-  border-radius:6px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;gap:.55rem;align-items:baseline}}
-.nb{{flex:none;font:700 11px ui-monospace,monospace;color:#fff;background:var(--accent);border-radius:999px;
-  min-width:1.4em;text-align:center;padding:.05rem .3rem}}
-@media (max-width:700px){{.lnote{{margin-left:.6rem}}}}
-.story{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.4rem 1rem .8rem;margin:.9rem 0}}
-.hops li.hasc{{display:block;padding:0}}
-.hop>summary{{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.45rem .7rem}}
-.hop>summary::-webkit-details-marker{{display:none}} .hop>summary::before{{font-size:14px}}
-.hbody{{border-top:1px solid var(--line);padding:.4rem .9rem .8rem}}
-.step>summary::before{{content:"▸";color:var(--accent);font-size:18px;flex:none;width:1rem}} .step[open]>summary::before{{content:"▾"}}
-.codeall{{float:right;font:inherit;font-size:13px;padding:.25rem .8rem;border:1px solid var(--line);border-radius:999px;
-  background:var(--card);color:var(--fg);cursor:pointer}}
-.story h3{{margin:.5rem 0 .6rem}}
-.srow{{display:grid;grid-template-columns:6.2rem 1fr;gap:.7rem;align-items:start;padding:.45rem .6rem;
-  border-left:4px solid var(--line);border-radius:6px;margin:.35rem 0}}
-.srow p{{margin:0}} .srow>*{{min-width:0}}
-.slab{{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding-top:.25rem}}
-.need{{border-color:var(--accent);background:var(--accent-soft)}}
-.obvious{{border-color:var(--muted);background:var(--soft)}}
-.blocked{{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}} .blocked .slab{{color:var(--bad)}}
-.so{{border-color:var(--ok);background:var(--ok-soft)}} .so .slab{{color:var(--ok)}}
-.cost{{border-color:#bf8700;background:var(--warn-soft)}}
-.hops{{list-style:none;margin:0;padding:0}}
-.hops li{{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:var(--card);border:1px solid var(--line);
-  border-radius:8px;padding:.45rem .7rem;position:relative}}
-.hops li+li{{margin-top:1.4rem}}
-.hops li+li::before{{content:"↓";position:absolute;top:-1.35rem;left:1.2rem;color:var(--ok);font-weight:700}}
-.sphase{{font:11px ui-monospace,monospace;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:.05rem .55rem}}
-.stext{{flex:1;min-width:12rem}}
-.sref{{font:12px ui-monospace,monospace;color:var(--muted)}}
-@media (max-width:700px){{.toc{{columns:1}} .loc{{display:none}} .srow{{grid-template-columns:1fr}}}}
-</style>
-<div class=top><span class=pill>{html.escape(repo)}#{number}</span><span>head {head[:7]}</span></div>
-<h1>{html.escape(title)}</h1>
-{'<nav class=tabs><button data-tab=walk aria-selected=true>Walkthrough</button><button data-tab=learn aria-selected=false>Learn</button></nav>' if learn_part else ''}
-<section id=walk>
-<div class=hero><p><b>Gist.</b> {inline(spec['gist'])}</p>
-{f'<p><b>Why.</b> {inline(why_pr)}</p>' if why_pr else ''}
-{f'<p><b>Example.</b><br>{lines_html(example)}</p>' if example else ''}</div>
-<p class=banner>💬 Ask anything: select code or text on this page and add a note. The answer appears here.</p>
-{f'<h2>Flow</h2>{flow_html(flow)}' if flow else ''}
-{f'<h2>Diagram</h2><pre>{html.escape(diagram)}</pre>' if diagram else ''}
-{f'<h2>Stories<button class=codeall type=button>Expand all code</button></h2>{stories}' if stories else ''}
-{f'<h2>Core changes</h2><ol class=toc>{toc}</ol>' if core else ''}
-{core_html}
-{f'<details class=other><summary>Other changes ({len(other)}): tests, docs, config</summary>{other_html}</details>' if other else ''}
-{''.join(wrap)}
-</section>
-{f'<section id=learn><h2>Learn</h2>{learn_part}</section>' if learn_part else ''}
-<script>
-const openStep = i => {{ for (let d = document.getElementById('s' + i); d; d = d.parentElement.closest('details')) d.open = true; }};
-const codeAll = document.querySelector('.codeall');
-codeAll && codeAll.addEventListener('click', () => {{
-  const open = codeAll.textContent.startsWith('Expand');
-  document.querySelectorAll('#walk details.step').forEach(d => d.open = open);
-  codeAll.textContent = open ? 'Collapse all code' : 'Expand all code';
-}});
-// Tabs: without script both sections stay visible, one under the other.
-const tabs = document.querySelectorAll('.tabs button');
-const show = name => {{
-  tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
-  ['walk', 'learn'].forEach(id => {{ const s = document.getElementById(id); if (s) s.hidden = id !== name; }});
-}};
-tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
-if (tabs.length) show(location.hash === '#learn' ? 'learn' : 'walk');
-</script>
+    here = pathlib.Path(__file__).resolve().parent
+    css, js = (here / "pr-page.css").read_text(), (here / "pr-page.js").read_text()
+    walk, learn = walk_html(), learn_html()
+    terms = json.dumps(spec.get("terms", {}), ensure_ascii=False).replace("</", "<\\/")
+    state = f"<span class=pill>{html.escape(spec['state'])}</span>" if spec.get("state") else ""
+    tabs = ("<nav class=tabs><button type=button data-tab=walk aria-selected=true>Walkthrough</button>"
+            "<button type=button data-tab=learn aria-selected=false>Learn</button></nav>") if learn else ""
+    return f"""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>PR #{number} {html.escape(spec['title'])}</title>
+<style>{css}</style>
+<div class=top><span class=pill>{html.escape(repo)}#{number}</span>{state}<span class=pill>head {head[:7]}</span></div>
+<h1>{html.escape(spec['title'])}</h1>
+<p class=summary>{inline(spec['summary'])}</p>
+{tabs}
+<section id=walk>{walk}</section>
+{f'<section id=learn>{learn}</section>' if learn else ''}
+<div class=tip id=tip role=tooltip></div>
+<script type=application/json id=terms>{terms}</script>
+<script>{js}</script>
+</html>
 """
 
 
 def build_tour():
     # Each step embeds the head file so no checkout is needed.
-    overview = f"**Gist.** {spec['gist']}" + (f"\n\n**Example.**\n\n{example}" if example else "") \
-        + (f"\n\n```text\n{diagram}\n```" if diagram else "")
-    virtual = dict(file="OVERVIEW.md", contents=f"PR #{number}: {title} @ {head[:7]}\n")
-    tour = [dict(title="Overview", description=overview, **virtual)]
-    for i, s in enumerate(steps):
-        desc = s["note"]
-        for label, key in (("Why", "why"), ("Why not", "why_not")):
-            if s.get(key):
-                desc += f"\n\n**{label}.**\n" + "\n".join(
-                    f"- {r['text']} _({r.get('tag', '')}{', ' + r['source'] if r.get('source') else ''})_" for r in s[key])
-        if "show" not in s:
-            desc += f"\n\n```diff\n{step_diff(s)[1]}```"
-        if s.get("explain"):
-            desc += "\n\n**What the code does.**\n" + "\n".join(f"- L{n['line']}: {n['note']}" for n in s["explain"])
-        lines = content(s["file"]).count("\n") + 1
-        step = dict(title=f"{i + 1}. {s['title']}", file=s["file"], contents=content(s["file"]),
-                    line=min(s.get("end", s["line"]), lines), description=desc)
-        if "end" in s:
-            step["selection"] = {"start": {"line": s["line"], "character": 1},
-                                 "end": {"line": min(s["end"], lines), "character": 200}}
-        tour.append(step)
-    wrap = [f"**Not tested.** {not_tested}"] if not_tested else []
-    wrap += [f"- {e}" for e in extra]
-    if wrap:
-        tour.append(dict(title="Wrap-up", description="\n\n".join(wrap), **virtual))
-    return {"$schema": "https://aka.ms/codetour-schema", "title": f"PR #{number} {title}", "steps": tour}
+    virtual = dict(file="OVERVIEW.md", contents=f"PR #{number}: {spec['title']} @ {head[:7]}\n")
+    tour = [dict(title="Overview", description=f"{spec['summary']}\n\n**Why.** {spec['why']}", **virtual)]
+    for c, ch in enumerate(spec["changes"], 1):
+        for k, s in enumerate(ch["steps"], 1):
+            desc = s["note"] + ("" if "show" in s else f"\n\n```diff\n{step_diff(s)[1]}```")
+            if k == 1:
+                desc = f"**Change {c}: {ch['title']}.** {ch['does']}\n\n{desc}"
+            lines = content(s["file"]).count("\n") + 1
+            step = dict(title=f"{c}.{k} {s['title']}", file=s["file"], contents=content(s["file"]),
+                        line=min(s.get("end", s["line"]), lines), description=desc)
+            if "end" in s:
+                step["selection"] = {"start": {"line": s["line"], "character": 1},
+                                     "end": {"line": min(s["end"], lines), "character": 200}}
+            tour.append(step)
+    watch = [f"- **{w['title']}** ({w.get('level', '')}): {w['text']}" for w in spec.get("watch", [])]
+    if watch:
+        tour.append(dict(title="Watch for", description="\n".join(watch), **virtual))
+    return {"$schema": "https://aka.ms/codetour-schema", "title": f"PR #{number} {spec['title']}", "steps": tour}
 
 
 if mode == "b":

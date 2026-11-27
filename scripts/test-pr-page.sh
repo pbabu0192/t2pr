@@ -12,6 +12,10 @@ tmp=${tmp_root%/}/t2pr-pr-page-test-$$
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/bin" "$tmp/wb/prs/r-5"
 T2PR_STATE_DIR=$tmp/state; export T2PR_STATE_DIR
+# prsum starts only with the safety guard hook installed.
+mkdir -p "$tmp/copilot-home/hooks"
+printf '{"hooks":{"preToolUse":[{"bash":"python3 %s/scripts/guard.py"}]}}\n' "$tmp/wb" > "$tmp/copilot-home/hooks/t2pr-guard.json"
+COPILOT_HOME=$tmp/copilot-home; export COPILOT_HOME
 failed=0
 no() { echo "test-pr-page: $1" >&2; failed=1; }
 
@@ -39,138 +43,129 @@ cat > "$tmp/bin/osascript" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >> "$tmp/notify.log"
 EOF
-chmod +x "$tmp/bin/gh" "$tmp/bin/copilot" "$tmp/bin/osascript"
+printf '#!/bin/sh\n' > "$tmp/bin/npx"
+chmod +x "$tmp/bin/gh" "$tmp/bin/copilot" "$tmp/bin/osascript" "$tmp/bin/npx"
 export PATH="$tmp/bin:$PATH"
 
 dir=$tmp/wb/prs/r-5
 cat > "$dir/steps.json" <<'EOF'
-{"repo": "o/r", "number": 5, "head": "abc123", "title": "Rename x",
- "gist": "x is now y.", "why": "Ticket PROJ-1: y matches the API name.",
- "diagram": "a --> b",
- "steps": [{"title": "Rename field", "file": "A.java", "line": 2, "note": "Renames the field.",
-            "before": "field x", "after": "field y",
-            "why": [{"text": "match the API name", "tag": "stated", "source": "PR body"},
-                    {"text": "fewer mappings", "tag": "inferred"}],
-            "why_not": [{"text": "keep x and add an alias: two names for one value", "tag": "inferred"}],
-            "tests": "ATest proves y is set", "hunks": ["int y"],
-            "explain": [{"line": 2, "note": "the field is now `y`"}]},
-           {"title": "Test the rename", "file": "A.java", "line": 2, "note": "Covers y.", "kind": "other", "hunks": ["int y"]}],
- "flow": "save()\n  rename field [1]",
+{"repo": "o/r", "number": 5, "head": "abc123", "title": "Rename x", "state": "open",
+ "summary": "The field `x` is now `y`.", "why": "Ticket PROJ-1: y matches the API name.",
+ "context": [{"label": "Ticket PROJ-1", "text": "rename to match the API"}],
+ "terms": {"API": "the contract other services call"},
+ "changes": [{"title": "Renames the field", "before": "field x", "after": "field y", "does": "One name for one value.",
+   "picture": {"table": {"head": ["Old", "New"], "rows": [{"mark": "changed", "cells": [{"text": "x", "was": "x"}, {"text": "y", "step": 1}]}]}},
+   "why_not": {"q": "Why not keep x and add an alias?", "a": "Two names for one value.", "tag": "inferred"},
+   "steps": [{"title": "Rename field", "file": "A.java", "line": 2, "note": "the field is now `y`", "hunks": ["int y"]},
+             {"title": "The whole class", "file": "A.java", "line": 3, "note": "nothing else changes", "show": [1, 3]}],
+   "cost": "old clients must update"}],
+ "before": [{"name": "Client", "link": "sends x"}, {"name": "A"}],
+ "after": [{"name": "Client", "link": "sends y"}, {"name": "A", "kind": "changed"}],
+ "sequence": {"title": "One call", "lanes": [{"name": "Client"}, {"name": "A", "kind": "new"}],
+              "steps": [{"from": 0, "to": 1, "label": "y", "plain": "The client sends y."}, {"note": "If y is missing:"},
+                        {"from": 1, "to": 0, "label": "error", "plain": "A refuses it.", "fail": true}]},
+ "cases": {"before": "Before this PR: clients sent x.", "items": [{"when": "a client sends y", "steps": ["read"], "result": "ok", "text": "✓ Accepted"}]},
+ "watch": [{"title": "JSON name changes", "level": "Medium", "text": "Clients that send x break."}],
  "threads": [{"summary": "Reviewer asked about the alias; author said no", "state": "resolved"}],
- "not_tested": "the serializer", "extra": "- Watch: JSON name changes"}
+ "other": [{"file": "ATest.java", "text": "proves y is set"}]}
 EOF
 printf '# Context: o/r#5\n\nHead: abc123\n\n## Summary\n\nx is now y.\n\n## Sources read\n\n- PR body\n' > "$dir/context.md"
 
-# --- pr-visual.py renders the new page parts.
-"$tmp/wb/scripts/pr-visual.py" "$dir/steps.json" none >/dev/null || no "pr-visual.py must build the page"
-page=$dir/explain.html
-for want in \
-  '<b>Why.</b> Ticket PROJ-1: y matches the API name.' \
-  'class=before>field x' 'class=after>field y' \
-  'match the API name <span class="tag stated">stated</span> <span class=src>PR body</span>' \
-  'fewer mappings <span class="tag inferred">inferred</span>' \
-  '<b>Why not.</b>' 'keep x and add an alias: two names for one value' \
-  '<b>Tests.</b> ATest proves y is set' \
-  '<h3>Review threads</h3>' 'Reviewer asked about the alias; author said no <span class=state>resolved</span>' \
-  '<h3>Not tested</h3><p>the serializer' '<h3>Watch for</h3>' \
-  '<h2>Flow</h2>' '<code>save()</code>' '<code>rename field</code> <a class=chip href=#s0' \
-  '<div class=lnote><span class=nb>1</span>the field is now <code>y</code>' '<td class="no del">2</td><td class="c del"><code>  int x;</code></td><td class="no add">2</td><td class="c add"><code>  int y;</code>' \
-  '<h2>Core changes</h2>' 'Other changes (1): tests, docs, config' 'Ask about this step' 'Ask anything'; do
-  grep -Fq -- "$want" "$page" || no "page missing: $want"
-done
-sed 's/"tag": "inferred"}\]/"tag": "maybe"}]/' "$dir/steps.json" > "$tmp/bad.json"
-cp "$tmp/bad.json" "$tmp/wb/prs/bad.json"
-if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/bad.json" none >/dev/null 2>&1; then
-  no "pr-visual.py must reject a why tag other than stated or inferred"
-fi
-for bad in 's/"kind": "other"/"kind": "misc"/' 's/rename field \[1\]/rename field [9]/' 's/"explain": \[{"line": 2, /"explain": [{/'; do
-  sed "$bad" "$dir/steps.json" > "$tmp/wb/prs/bad.json"
-  if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/bad.json" none >/dev/null 2>&1; then
-    no "pr-visual.py must reject: $bad"
-  fi
-done
-grep -Fq '<details class="card step" id=s1>' "$page" || no "an other step must start folded"
-# Level 1 only: no Learn tab.
-for absent in 'data-tab=learn' 'id=learn'; do
-  if grep -Fq -- "$absent" "$page"; then no "a level 1 page must not have a Learn tab ($absent)"; fi
-done
-
-# --- Level 2: a learn block adds the Learn tab.
-python3 - "$dir/steps.json" "$tmp/wb/prs/learn.json" <<'PY'
+# variant <python that changes s> : writes prs/v.json from steps.json
+variant() {
+python3 - "$dir/steps.json" "$tmp/wb/prs/v.json" "$1" <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))
-s["learn"] = {
-  "concepts": [{"name": "Field rename", "explain": "One name for one value.", "use": "x becomes y",
-                "source": "https://docs.oracle.com/javase/specs/"}],
-  "design": "- Rename in place, no alias",
-  "core": [{"title": "The rename", "file": "A.java", "hunks": ["int y"],
-            "notes": [{"line": 2, "note": "the new field name"}]}],
-  "quiz": [{"q": "Why no alias?", "a": "Two names for one value."},
-           {"q": "What does ATest prove?", "a": "y is set."},
-           {"q": "What is not tested?", "a": "The serializer."}]}
-json.dump(s, open(sys.argv[2], "w"))
-PY
-"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/learn.json" none >/dev/null || no "pr-visual.py must build a page with a learn block"
-lpage=$tmp/wb/prs/explain.html
-for want in 'data-tab=learn' '<section id=learn><h2>Learn</h2>' '<h3>Concepts</h3>' \
-  '<b>Field rename.</b> One name for one value.' 'href="https://docs.oracle.com/javase/specs/">source</a>' \
-  '<h3>Design</h3>' 'Rename in place, no alias' '<h3>Core change, line by line</h3>' \
-  '<span class=nb>1</span>the new field name' '<h3>Check yourself</h3>' 'Why no alias?' \
-  '<summary>Show answer</summary><p>Two names for one value.</p>' 'Write your answer as a note on a question'; do
-  grep -Fq -- "$want" "$lpage" || no "learn page missing: $want"
-done
-python3 - "$tmp/wb/prs/learn.json" "$tmp/wb/prs/learn-bad.json" <<'PY'
-import json, sys
-s = json.load(open(sys.argv[1])); s["learn"]["quiz"] = s["learn"]["quiz"][:2]
-json.dump(s, open(sys.argv[2], "w"))
-PY
-if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/learn-bad.json" none >/dev/null 2>&1; then
-  no "pr-visual.py must reject a quiz with fewer than 3 questions"
-fi
-python3 - "$tmp/wb/prs/learn.json" "$tmp/wb/prs/learn-bad.json" <<'PY'
-import json, sys
-s = json.load(open(sys.argv[1])); del s["learn"]["concepts"][0]["source"]
-json.dump(s, open(sys.argv[2], "w"))
-PY
-if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/learn-bad.json" none >/dev/null 2>&1; then
-  no "pr-visual.py must reject a concept without a source"
-fi
-
-# --- Stories: cards before the files; a hop with a step folds that step's code into it.
-story_json() {
-python3 - "$tmp/wb/prs/learn.json" "$tmp/wb/prs/story.json" "$1" <<'PY'
-import json, sys
-s = json.load(open(sys.argv[1]))
-st = {"title": "Rename to match the API", "need": "one name for one value", "obvious": "add an alias",
-      "blocked": "the serializer writes both names", "cost": "old clients must update",
-      "so": [{"phase": "build", "text": "rename the field", "ref": "A.java:2", "step": 1}]}
-s["stories"] = [st]
-s["learn"]["concepts"][0]["story"] = dict(st, so=[{"text": "one name"}])
-bad = sys.argv[3]
-if bad == "twice": s["stories"].append(dict(st, title="Again"))
-if bad == "range": st["so"][0]["step"] = 9
-if bad == "nohops": del st["so"]
+exec(sys.argv[3])
 json.dump(s, open(sys.argv[2], "w"))
 PY
 }
-story_json ok
-"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/story.json" none >/dev/null || no "pr-visual.py must build a page with stories"
-for want in '<h2>Stories<button class=codeall' '<h3>Rename to match the API</h3>' \
-  '<span class=slab>Blocked</span><p>the serializer writes both names' \
-  '<span class=sphase>build</span><span class=stext>rename the field</span><span class=sref>A.java:2</span></summary>' \
-  '<span class=slab>Cost</span><p>old clients must update' \
-  '<li class=hasc><details class="step hop" id=s0><summary><span class=sphase>build' 'const openStep'; do
-  grep -Fq -- "$want" "$lpage" || no "story page missing: $want"
+has() { for want in "$@"; do grep -Fq -- "$want" "$page" || no "page missing: $want"; done; }
+lacks() { for absent in "$@"; do if grep -Fq -- "$absent" "$page"; then no "page must not have: $absent"; fi; done; }
+
+# --- pr-visual.py: the page in the agreed layout.
+"$tmp/wb/scripts/pr-visual.py" "$dir/steps.json" none >/dev/null || no "pr-visual.py must build the page"
+page=$dir/explain.html
+has '<span class=pill>o/r#5</span><span class=pill>open</span>' \
+  '<p class=summary>The field <code>x</code> is now <code>y</code>.</p>' \
+  '<div class=whyfull id=why><span class=k>Why</span><p>Ticket PROJ-1: y matches the API name.</p>' '<b>Ticket PROJ-1</b>: rename to match the API' \
+  '<button type=button data-go=why>Why ↓</button><button type=button data-go=does>What this PR does ↓</button>' \
+  '1 change. Each has a number' \
+  '<span class=bl>Before</span><span class=bt>field x</span><span class=al>After</span><span>field y</span>' \
+  '<button type=button class=howbtn data-go=ch1>How ↓</button>' \
+  '<h3 class=sub2>The whole picture</h3>' '<span class=link>↓ sends y</span>' '<span class="node changed">A<span class="badge changed">CHANGED</span>' \
+  '<div class=seqwrap>' '<li class="fail"><span class=n>2</span><span>A refuses it.</span>' '<li class=note>If y is missing:</li>' \
+  '<p class=beforeall>Before this PR: clients sent x.</p>' '<span class="end ok">✓ Accepted</span>' \
+  '<button type=button id=plain>Plain words only</button>' \
+  '<div class=chap id=ch1><h3><span class=cnum>1</span>Renames the field</h3><p class=does>One name for one value.</p>' \
+  '<tr class="changed"><td>x<span class=was>x</span> <span class="badge changed">CHANGED</span></td><td><span class=mk>1</span>y</td></tr>' \
+  '<p class=wq>Why not keep x and add an alias?</p><p class=wa>Two names for one value. <span class="tag inferred">inferred</span>' \
+  '<button type=button class=sc data-c=0 data-k=0><span class=mk>1</span><b>Rename field</b><span class=pl>the field is now <code>y</code></span><span class=sref>A.java:2</span></button>' \
+  '<span class=sref>A.java:3</span>' '<template id=code-0-0>' '<template id=code-0-1>' \
+  '<div class="r del hl"><span class=no></span><span class=sg>−</span><span class=tx>  int x;</span></div><div class="r add hl"><span class=no>2</span><span class=sg>+</span><span class=tx>  int y;</span></div>' \
+  '<div class="r ctx"><span class=no>1</span><span class=sg></span><span class=tx>class A {</span>' \
+  '<div class="r ctx hl"><span class=no>3</span><span class=sg></span><span class=tx>}</span>' \
+  '<div class=pn><span class=mk>1</span><span>the field is now <code>y</code></span></div>' \
+  '<p class=cost><b>Costs:</b> old clients must update</p>' \
+  '<span class="lvl Medium">Medium</span>' '<span class="st resolved">resolved</span>' \
+  'Other changes (1 file)' '<code>ATest.java</code>: proves y is set' \
+  'The answer appears in the Conversation panel beside the page.' \
+  '<script type=application/json id=terms>{"API": "the contract other services call"}</script>' \
+  'function showStep' '.cv .pn{'
+# The first step's code shows without script: the panel holds it, not only the template.
+[ "$(grep -o 'class="r add hl"><span class=no>2' "$page" | wc -l | tr -d ' ')" -eq 2 ] || no "the first step's code must show in the panel and in its template"
+lacks 'data-tab=learn' 'id=learn'
+
+# Optional sections stay out when empty.
+variant 'for k in ("sequence", "cases", "watch", "threads", "other", "before", "context"): s.pop(k)'
+"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null || no "pr-visual.py must build a page with only the required fields"
+page=$tmp/wb/prs/explain.html
+has '<p class=nothing>No review comments yet.</p>'
+lacks 'id=seqh' 'id=now' 'id=watch' 'Other changes' 'The whole picture' 'class=ctx'
+
+# Bad input stops the build with a reason.
+for bad in \
+  's["changes"][0]["why_not"]["tag"] = "maybe"' \
+  's["changes"][0]["steps"][0]["line"] = 9' \
+  's["changes"][0]["picture"]["table"]["rows"][0]["cells"][1]["step"] = 5' \
+  's["changes"][0]["picture"]["chain"] = {"items": [{"text": "a"}]}' \
+  's["changes"][0]["picture"] = {"chain": {"items": [{"text": "a", "kind": "odd"}]}}' \
+  'del s["summary"]' 'del s["changes"][0]["cost"]' 's["changes"][0]["steps"] = []' \
+  's["watch"][0]["level"] = "Huge"' 's["cases"]["items"][0]["result"] = "great"' \
+  's["sequence"]["steps"][0]["to"] = 7' 's["changes"][0]["steps"][0]["file"] = "B.java"'; do
+  variant "$bad"
+  if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null 2>&1; then no "pr-visual.py must reject: $bad"; fi
 done
-[ "$(grep -o 'class=story>' "$lpage" | wc -l)" -eq 2 ] || no "a concept story must render in the Learn tab"
-if grep -Fq '<h2>Core changes</h2>' "$lpage"; then no "Core changes must hide when every core step is in a story"; fi
-if grep -Fq '<h2>Flow</h2>' "$lpage"; then no "Flow must hide when there are stories"; fi
-for bad in twice range nohops; do
-  story_json "$bad"
-  if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/story.json" none >/dev/null 2>&1; then
-    no "pr-visual.py must reject a story with: $bad"
-  fi
+
+# --- Level 2: a learn block adds the Learn tab.
+learn='s["learn"] = {"concepts": [{"name": "Field rename", "explain": "One name for one value.", "use": "x becomes y",
+  "source": "https://docs.oracle.com/javase/specs/", "change": 1,
+  "picture": {"chain": {"items": [{"text": "x"}, {"text": "y", "kind": "ok"}]}}}],
+  "quiz": [{"q": "What would happen if a client still sends x?", "a": "A refuses it."},
+           {"q": "Why no alias?", "a": "Two names for one value."}, {"q": "What proves y is set?", "a": "ATest."}]}'
+variant "$learn"
+"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null || no "pr-visual.py must build a page with a learn block"
+page=$tmp/wb/prs/explain.html
+has 'data-tab=learn' '<section id=learn>' '<div class=concept><h3>Field rename</h3><p>One name for one value. <a class=src href="https://docs.oracle.com/javase/specs/">Source</a></p>' \
+  '<p><b>In this PR:</b> x becomes y</p>' '<span class="pbox ok">y</span>' \
+  '<button type=button class=learngo data-go=ch1>See it in the code: change 1 ↓</button>' \
+  '<p>1. What would happen if a client still sends x?</p><details><summary>Show answer</summary>A refuses it.</details>' \
+  'Write your answer as a note on a question.'
+for bad in 's["learn"]["quiz"] = s["learn"]["quiz"][:2]' 'del s["learn"]["concepts"][0]["source"]' 's["learn"]["concepts"][0]["change"] = 2'; do
+  variant "$learn
+$bad"
+  if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null 2>&1; then no "pr-visual.py must reject a learn block with: $bad"; fi
 done
+
+# --- Without npx, start builds the page and says how to open it; no builder.
+if [ ! -x /usr/bin/npx ] && [ ! -x /bin/npx ]; then
+  mkdir -p "$tmp/nonode"
+  for t in gh copilot osascript; do ln -s "$tmp/bin/$t" "$tmp/nonode/$t"; done
+  out=$(PATH="$tmp/nonode:/usr/bin:/bin" "$tmp/wb/scripts/pr-page.sh" start "$dir" 2>&1) || no "start without npx must succeed: $out"
+  printf '%s\n' "$out" | grep -Fq "Page ready: $dir/explain.html" || no "start without npx must give the page path: $out"
+  [ ! -f "$dir/builder.pid" ] || no "start without npx must not start a builder"
+  rm -f "$tmp/copilot.args"
+fi
 
 # --- pr-page.sh start: builds the page, starts the builder in the background.
 out=$("$tmp/wb/scripts/pr-page.sh" start "$dir" 2>&1) || no "pr-page.sh start must succeed: $out"
@@ -221,6 +216,13 @@ rm -f "$tmp/copilot.args" "$dir/builder.pid"
 out=$(COPILOT_BIN=copilot "$tmp/wb/scripts/pr-explain.sh" --resume o/r#5 2>&1) || no "prsum --resume must succeed: $out"
 sleep 1
 grep -Fq "Page folder: $dir." "$tmp/copilot.args" 2>/dev/null || no "prsum --resume must resume prs/<repo>-<n>"
+
+# --- prsum stops without the safety guard; a pasted URL with stray text still parses.
+out=$(COPILOT_HOME=$tmp/none COPILOT_BIN=echo "$tmp/wb/scripts/pr-explain.sh" o/r#5 2>&1) && no "prsum must stop without the guard hook"
+printf '%s\n' "$out" | grep -Fq 'Run: t2pr doctor' || no "prsum without the guard must say: t2pr doctor: $out"
+if COPILOT_HOME=$tmp/none "$tmp/wb/scripts/pr-page.sh" resume "$dir" >/dev/null 2>&1; then no "the page builder must stop without the guard hook"; fi
+out=$(COPILOT_BIN=echo "$tmp/wb/scripts/pr-explain.sh" ':https://github.com/o/r/pull/469"' 2>&1) || no "prsum must accept a URL with stray text: $out"
+printf '%s\n' "$out" | grep -Fq 'pr-explain skill on o/r#469.' || no "prsum must parse o/r#469 from a URL with stray text: $out"
 
 # --- prsum --learn asks for level 2.
 out=$(COPILOT_BIN=echo "$tmp/wb/scripts/pr-explain.sh" --learn o/r#5 2>&1) || no "prsum --learn must succeed: $out"

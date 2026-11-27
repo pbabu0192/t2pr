@@ -35,6 +35,7 @@ while [ "$#" -gt 0 ]; do
 done
 [ "$#" -ge 1 ] || usage
 check_effort "$effort"
+deny_list=$("$script_dir/deny-args.sh" prsum)   # stops here without the safety guard
 
 . "$script_dir/roots.sh"
 root=$data_root
@@ -92,11 +93,11 @@ pick_repo() {
 pr=$1
 shift
 case $pr in
-  https://github.com/*/pull/*)
-    path=${pr#https://github.com/}
+  *github.com/*/pull/*)   # also a URL pasted with stray text around it
+    path=${pr#*github.com/}
     repo=$(printf '%s' "$path" | cut -d/ -f1-2)
     number=$(printf '%s' "$path" | cut -d/ -f4)
-    number=${number%%[?#]*}
+    number=${number%%[!0-9]*}
     ;;
   */*#*)
     repo=${pr%%#*}
@@ -138,7 +139,6 @@ set -- -C "$root" --add-dir "${TMPDIR:-/tmp}" --add-dir "$system_tmp_dir"
 [ "$engine_root" = "$root" ] || set -- "$@" --add-dir "$engine_root"
 [ -n "$repos_root" ] && [ -d "$repos_root" ] && set -- "$@" --add-dir "$repos_root"
 
-deny_list=$("$script_dir/deny-args.sh" prsum)
 while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
 $deny_list
 EOF
