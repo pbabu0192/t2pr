@@ -57,6 +57,12 @@ if [ "$action" = start ]; then
   # Fails if the PR head moved since steps.json was written.
   "$script_dir/pr-visual.py" "$dir/steps.json" none >/dev/null
   mode=build
+  # The builder answers through lavish (npx); without Node the page is still complete.
+  command -v npx >/dev/null 2>&1 || {
+    echo "Page ready: $dir/explain.html. Open it in a browser."
+    echo "Install Node.js (npx) to ask questions on the page, then run: prsum --resume $repo#$number"
+    exit 0
+  }
 else
   [ -f "$dir/explain.html" ] || { echo "no page in $dir; run: prsum $repo#$number first" >&2; exit 1; }
   now=$(gh pr view "$number" -R "$repo" --json headRefOid -q .headRefOid 2>/dev/null || true)

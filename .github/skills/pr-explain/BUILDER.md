@@ -20,13 +20,16 @@ moved.
 ## Start
 
 1. Read `context.md` and `steps.json` in the page folder. They hold the summary, the sources
-   already read and the PR head. Do not gather the PR again unless an answer needs more.
-2. Load the `lavish` skill and get its current CLI guidance (`npx -y lavish-axi --help`); follow
+   already read, the prepared answers, earlier questions and the PR head. Do not gather the PR
+   again unless an answer needs more.
+2. Be ready for questions before the first one comes: read `gh pr diff` and each file the steps
+   point to, at the PR head.
+3. Load the `lavish` skill if it is installed, and always get its current CLI guidance (`npx -y lavish-axi --help`); follow
    its review loop. Do not rely on remembered lavish commands.
-3. Open `explain.html` with lavish.
-4. If the PR head moved, add a warning at the top of the page: "PR changed since this page was
+4. Open `explain.html` with lavish.
+5. If the PR head moved, add a warning at the top of the page: "PR changed since this page was
    built (<old> → <new>). Ask for a rebuild, or run `prsum <PR>`."
-5. Notify: on macOS run `osascript -e 'display notification "<repo>#<n>: page ready" with title
+6. Notify: on macOS run `osascript -e 'display notification "<repo>#<n>: page ready" with title
    "prsum" sound name "Glass"'`; elsewhere skip it.
 
 ## Answer loop
@@ -35,14 +38,20 @@ Wait for notes with lavish's poll command. For each note:
 
 - Find the step and lines it points at. Answer from `context.md`, `steps.json`, the diff and the
   code at the PR head (`gh pr diff`, `gh api …/contents/<path>?ref=<head>`).
-- Answer the question asked, short, on the page. Cite `path:line` at the PR head.
+- Answer the question asked, short, on the page, in plain words first and then `path:line` at
+  the PR head. Explain any new term in the same answer.
+- Expect follow-ups. Read `## Questions` first: a follow-up builds on the earlier answer, so do
+  not repeat it. "Why?" or "more" means one level deeper: the caller, the platform behaviour (with
+  a primary source) or the commit that chose it.
+- If you cannot confirm something in the code, the ticket or a source, say so; never guess.
 - If the answer shows the page is wrong or missing something, fix `steps.json`, rerun
   `<workbench>/scripts/pr-visual.py <page folder>/steps.json none`, and say on the page what
   changed.
 - A note on a "Check yourself" question is the user's answer: say right, partly or wrong, and
   why, with `path:line`. Do not only repeat the hidden answer.
-- A note that asks for level 2 or a Learn tab: write the `learn` block as in SKILL.md "2 - Learn",
-  rerun `pr-visual.py`, and say on the page that the Learn tab is there.
+- A note that asks for level 2, a Learn tab or to learn a topic: write or extend the `learn`
+  block as in SKILL.md "2 - Learn", rerun `pr-visual.py`, and say on the page that the Learn tab
+  has it.
 - Append the question and a one-line answer to `## Questions` in `context.md`, so a resumed
   builder knows what was asked.
 

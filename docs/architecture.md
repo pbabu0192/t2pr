@@ -34,7 +34,7 @@ The tool only. Edit it here, release it, `t2pr update`.
 | `.github/skills/discover/` | Discover: 7 places, helper briefs, options card |
 | `.github/skills/start-work/`, `verify-change/`, `session-retro/`, `finish-work/` | Delivery skills: worktree start, independent verifier, lessons, guarded teardown. Their scripts ask the guard before `git worktree add/remove`; `verify-change` keeps its config and runs in the data repo's `verify-change/` |
 | `templates/` | Per-ticket record templates |
-| `scripts/` | `t2pr` (install, modes, engine, update, copy-data), `start-ticket.sh` (`kickoff`), `pr-explain.sh`, `pr-page.sh`, `feedback.sh`, `install.sh` (guard hook, checks), `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh`, `discover-*.sh`, `roots.sh`, `guard.py`; tests `test-*.sh` |
+| `scripts/` | `t2pr` (install, modes, engine, update, copy-data), `start-ticket.sh` (`kickoff`), `pr-explain.sh`, `pr-page.sh` (with `pr-visual.py` and its `pr-page.css`, `pr-page.js`), `feedback.sh`, `install.sh` (guard hook, checks), `check.sh`, `status.sh`, `learnings.sh`, `init-task.sh`, `discover-*.sh`, `roots.sh`, `guard.py`; tests `test-*.sh` |
 | `install.sh` | The one-line installer |
 | `examples/workbench/` | One example page of each kind, for a new data repo (`t2pr init`, #13) |
 | `.github/ISSUE_TEMPLATE/`, `.github/workflows/`, `.releaserc.json` | Issue formats; CI on every PR; release on merge to `main` |
