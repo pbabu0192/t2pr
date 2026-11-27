@@ -15,6 +15,7 @@ required="
 .github/skills/ticket-workflow/EXTERNAL.md
 .github/skills/ticket-workflow/PR-WATCH.md
 .github/skills/ticket-workflow/PLAN-BREAKER.md
+.github/skills/ticket-workflow/DELIVERY.md
 .github/skills/tracker/SKILL.md
 .github/skills/tracker/JIRA.md
 .github/skills/tracker/GITHUB.md

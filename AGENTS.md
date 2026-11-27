@@ -93,8 +93,8 @@ Ask grilling questions one at a time.
 - Keep ticket records in this workbench, not application repositories.
 - Commit, push, PR create/review/merge and PR replies/resolves stop at Copilot's permission
   prompt; run them only after the user's yes. Never force-push.
-- Before handing over or creating a PR, re-read `ticket-workflow`'s Handoff step and
-  `.github/skills/ticket-workflow/PR-WATCH.md`, then start the watch.
+- Before handing over or creating a PR, re-read the Handoff section of
+  `.github/skills/ticket-workflow/DELIVERY.md` and `PR-WATCH.md` beside it, then start the watch.
 
 ## Data handling
 
