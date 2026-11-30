@@ -23,7 +23,8 @@ steps.json (text fields take `code` in backticks):
  "other": [{"file": "path", "text": "tests, docs, config"}],
  "learn": {"concepts": [{"name": "...", "explain": "...", "use": "how this PR uses it", "source": "URL",
                          "picture": PICTURE, "change": N}],
-           "quiz": [{"q": "What would happen if ...?", "a": "..."}]}}
+           "quiz": [{"q": "What would happen if ...?", "a": "..."}]},
+ "questions": [{"q": "the reader's question, verbatim", "a": "the answer", "change": N}]}
 CHAIN_NODE: {"name": "...", "kind": "new|changed|gone", "link": "what passes to the next node"}
 PICTURE, exactly one of:
   {"chain": {"items": [{"text": "...", "kind": "new|changed|bad|ok", "step": N}], "note": "..."}}
@@ -34,7 +35,8 @@ steps, cost; each step with title, file, line, note). A "step": N in a picture i
 A step shows its file's diff hunks (all, or those holding a "hunks" string), or with "show" the
 unchanged lines start..end at the PR head; lines line..end are lit and must be in what it shows.
 learn adds a Learn tab: each concept needs a source; quiz has 3 to 5 questions; "change" links a
-concept to that change's chapter. Fails if the PR head moved since "head", or if any sentence the
+concept to that change's chapter. questions adds "Questions asked", in the order asked, the newest
+open; "change" adds a button to that chapter. Fails if the PR head moved since "head", or if any sentence the
 reader sees has over 20 words (Simplified Technical English; code in backticks is one word).
 Output lands next to steps.json; "none" writes the page without opening it.
 """
@@ -80,7 +82,10 @@ def long_sentences(value, where):
                 yield f"{where}, sentence {n}: {words} words: {sentence[:60]}…"
 
 
-too_long = list(long_sentences({k: v for k, v in spec.items() if k != "terms"}, "")) + \
+# A reader's question is their own words, so only its answer is checked.
+checked = {k: v for k, v in spec.items() if k != "terms"}
+checked["questions"] = [{k: v for k, v in q.items() if k != "q"} for q in spec.get("questions", []) if isinstance(q, dict)]
+too_long = list(long_sentences(checked, "")) + \
     [x for t, v in spec.get("terms", {}).items() for x in long_sentences(v, f"terms[{t!r}]")]
 too_long and fail(f"{len(too_long)} sentence(s) over {MAX_WORDS} words. Split each into short sentences; "
                   "keep every fact.\n  " + "\n  ".join(too_long))
@@ -398,6 +403,20 @@ def walk_html():
                     f"<span>{inline(t['summary'])}</span></li>" for t in threads)
     parts.append(("threads", "Review threads", sec("threads", "Review threads", "What reviewers asked, and if it is settled.",
                   f"<ul class=threads>{items}</ul>" if threads else "<p class=nothing>No review comments yet.</p>")))
+    if spec.get("questions"):
+        qs = spec["questions"]
+        items = []
+        for i, q in enumerate(qs):
+            q.get("q") and q.get("a") or fail(f"questions[{i}] needs q and a")
+            go = ""
+            if q.get("change"):
+                n = q["change"]
+                isinstance(n, int) and 1 <= n <= len(changes) or fail(f"questions[{i}] links change {n}, but there are {len(changes)}")
+                go = f"<button type=button class=qago data-go=ch{n}>See change {n} ↓</button>"
+            last = " open" if i == len(qs) - 1 else ""  # the newest answer shows; the others stay folded
+            items.append(f"<details class=qa{last}><summary>{inline(q['q'])}</summary><p>{inline(q['a'])}</p>{go}</details>")
+        parts.append(("qa", f"Questions asked ({len(qs)})", sec("qa", f"Questions asked ({len(qs)})",
+                      "Questions readers asked on this page, with the answers. The newest is open.", "".join(items))))
     toc = "".join(f"<button type=button data-go={i}>{html.escape(t)} ↓</button>" for i, t, _ in parts)
     ctx = "".join(f"<li><b>{inline(x['label'])}</b>: {inline(x['text'])}</li>" for x in spec.get("context", []))
     other = spec.get("other", [])
@@ -409,7 +428,7 @@ def walk_html():
             f"<div class=whyfull id=why><span class=k>Why</span><p>{inline(spec['why'])}</p>{f'<ul class=ctx>{ctx}</ul>' if ctx else ''}</div>"
             + "".join(p for _, _, p in parts) + other_html
             + "<div class=ask>💬 Anything unclear? Select any word or part of this page and add a note. "
-              "The answer appears in the Conversation panel beside the page.</div>")
+              "The answer appears in the Conversation panel beside the page, and in “Questions asked”.</div>")
 
 
 def learn_html():

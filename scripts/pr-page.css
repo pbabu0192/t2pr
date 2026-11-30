@@ -155,6 +155,10 @@ ol.steps li.note{display:block;color:var(--muted);font-style:italic;font-size:13
 .st{font-size:11px;font-weight:700;border-radius:999px;padding:0 .5rem;flex:none}
 .st.resolved{background:var(--ok-soft);color:var(--ok)} .st.open{background:var(--warn-soft);color:var(--warn)}
 .nothing{color:var(--muted);font-size:14px}
+details.qa{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:.5rem .9rem;margin:.5rem 0;background:var(--card)}
+details.qa>summary{cursor:pointer;font-weight:600}
+details.qa>p{margin:.5rem 0 .3rem;font-size:14.5px}
+.qago{border:1px solid var(--line);border-radius:999px;padding:.2rem .7rem;background:var(--soft);color:var(--fg);cursor:pointer;font:inherit;font-size:12.5px}
 details.other{border:1px solid var(--line);border-radius:10px;padding:.5rem .9rem;margin-top:.8rem}
 details.other>summary{cursor:pointer;font-weight:600}
 details.other ul{margin:.4rem 0;padding-left:1.1rem;font-size:14px}
