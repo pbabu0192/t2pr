@@ -54,7 +54,8 @@ Wait for notes with lavish's poll command. For each note:
   has it.
 - Append the question and a one-line answer to `## Questions` in `context.md`, so a resumed
   builder knows what was asked.
-- Put the answer on the page too, after the panel reply: add `{"q": <the note, verbatim>, "a":
+- Put the answer on the page too, after the panel reply: add `{"q": <the note, verbatim; when it
+  is unclear alone, such as "explain", add " (on: <the selected text>)">, "a":
   <your answer>, "change": <N, when it is about one change>}` to `questions` in `steps.json`, then
   rerun `pr-visual.py <page folder>/steps.json none`. Skip it for a "Check yourself" answer. If the
   rebuild fails because the PR head moved, the panel answer stands; say so there once.
