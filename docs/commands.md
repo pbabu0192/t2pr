@@ -55,7 +55,8 @@ Explains in ASD-STE100 Simplified Technical English. Read-only: no code leaves t
   per change: a picture (chain, table or before/after), why not the simple way, the code walk
   (click or scroll to a step and its lines light up beside it), and the cost. "Plain words only"
   hides the code. A dotted word shows its meaning. Select any code or text and add a note to ask
-  about it; the builder answers in lavish's Conversation panel and keeps the earlier questions in
+  about it; the builder answers in lavish's Conversation panel, adds the question and answer to
+  "Questions asked" on the page (kept when you share the file), and keeps the earlier questions in
   mind for follow-ups. A note on a check-yourself question is your answer: the builder says
   right, partly or wrong, and why.
 - The builder stops when you close the page or after 60 minutes with no question. `kickoff -w

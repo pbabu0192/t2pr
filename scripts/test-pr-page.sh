@@ -109,7 +109,7 @@ has '<span class=pill>o/r#5</span><span class=pill>open</span>' \
   '<p class=cost><b>Costs:</b> old clients must update</p>' \
   '<span class="lvl Medium">Medium</span>' '<span class="st resolved">resolved</span>' \
   'Other changes (1 file)' '<code>ATest.java</code>: proves y is set' \
-  'The answer appears in the Conversation panel beside the page.' \
+  'The answer appears in the Conversation panel beside the page, and in “Questions asked”.' \
   '<script type=application/json id=terms>{"API": "the contract other services call"}</script>' \
   'function showStep' '.cv .pn{'
 # The first step's code shows without script: the panel holds it, not only the template.
@@ -128,6 +128,22 @@ variant 's["summary"] = ("w " * 19 + "w. ") * 3 + "Calls `a.b(c, d, e, f, g, h, 
 "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null || no "pr-visual.py must accept sentences of 20 words or fewer"
 out=$(variant 's["why"] = "w " * 25' && "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none 2>&1) && no "pr-visual.py must reject a 25-word why"
 printf '%s' "$out" | grep -Fq 'why, sentence 1: 25 words' || no "the STE error must name the field and the count: $out"
+
+# Questions asked: in order, the newest open, a button to its change; a long question is the
+# reader's words and passes, a long answer does not.
+variant 's["questions"] = [{"q": "Why y? " + "w " * 25, "a": "It matches the API name."}, {"q": "Who reads y?", "a": "Clients that call `A`.", "change": 1}]'
+"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null || no "pr-visual.py must build a page with questions"
+page=$tmp/wb/prs/explain.html
+has '<button type=button data-go=qa>Questions asked (2) ↓</button>' '<h2 id=qa>Questions asked (2)</h2>' \
+  '<details class=qa><summary>Why y? w' '<details class=qa open><summary>Who reads y?</summary><p>Clients that call <code>A</code>.</p><button type=button class=qago data-go=ch1>See change 1 ↓</button></details>' \
+  'and in “Questions asked”.'
+lacks 'Why y?</summary><p>It matches the API name.</p><button'
+for bad in 's["questions"] = [{"q": "Why?"}]' 's["questions"] = [{"q": "Why?", "a": "Because.", "change": 2}]' \
+  's["questions"] = [{"q": "Why?", "a": "w " * 21}]'; do
+  variant "$bad"
+  if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null 2>&1; then no "pr-visual.py must reject questions: $bad"; fi
+done
+page=$dir/explain.html
 
 # Bad input stops the build with a reason.
 for bad in \

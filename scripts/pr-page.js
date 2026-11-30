@@ -55,8 +55,19 @@ function showTab(name) {
   if (!tabs.length) return;
   tabs.forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
   ["walk", "learn"].forEach(id => { const s = document.getElementById(id); if (s) s.hidden = id !== name; });
+  remember("tab", name);
 }
-showTab(location.hash === "#learn" ? "learn" : "walk");
+
+// The page is rebuilt after each answer; keep the reader's tab and place across the reload.
+const KEY = "prsum:" + location.pathname;
+function remember(k, v) { try { const s = JSON.parse(sessionStorage.getItem(KEY) || "{}"); s[k] = v; sessionStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+function recall() { try { return JSON.parse(sessionStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } }
+const saved = recall();
+showTab(location.hash === "#learn" ? "learn" : saved.tab || "walk");
+if (saved.y) requestAnimationFrame(() => scrollTo(0, saved.y));
+let pending = false;
+addEventListener("scroll", () => { if (pending) return; pending = true;
+  setTimeout(() => { pending = false; remember("y", scrollY); }, 200); }, {passive: true});
 
 // Code walk: a step shows its code beside it, with its lines lit.
 function showStep(c, k) {
