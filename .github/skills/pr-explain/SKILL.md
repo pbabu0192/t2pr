@@ -128,7 +128,8 @@ chat summary first, then asks questions on the page; a background builder answer
 1. Write `<workbench>/prs/<repo>-<n>/steps.json` (`<repo>` without the owner) in the format of the
    `<workbench>/scripts/pr-visual.py` docstring, with the `headRefOid` you read and the content
    above. A step shows its file's hunks (`hunks` picks the ones holding a string) or unchanged code
-   (`show: [start, end]`); its lit lines must be in what it shows.
+   (`show: [start, end]`); its lit lines must be in what it shows. The build rejects any sentence
+   over 20 words; split it and keep every fact.
 2. Write `context.md` beside it: `Head: <headRefOid>`, `## Summary` (the in-session summary and
    changes), `## Sources read` (PR body, ticket, threads, reviews, commits, files read; one per
    line), `## Prepared answers` (the newcomer questions from Explore that the page does not

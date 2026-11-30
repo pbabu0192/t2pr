@@ -123,6 +123,12 @@ page=$tmp/wb/prs/explain.html
 has '<p class=nothing>No review comments yet.</p>'
 lacks 'id=seqh' 'id=now' 'id=watch' 'Other changes' 'The whole picture' 'class=ctx'
 
+# STE: a long point split into sentences of at most 20 words passes; code in backticks is one word.
+variant 's["summary"] = ("w " * 19 + "w. ") * 3 + "Calls `a.b(c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u)` " + "w " * 17 + "w."'
+"$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null || no "pr-visual.py must accept sentences of 20 words or fewer"
+out=$(variant 's["why"] = "w " * 25' && "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none 2>&1) && no "pr-visual.py must reject a 25-word why"
+printf '%s' "$out" | grep -Fq 'why, sentence 1: 25 words' || no "the STE error must name the field and the count: $out"
+
 # Bad input stops the build with a reason.
 for bad in \
   's["changes"][0]["why_not"]["tag"] = "maybe"' \
@@ -132,7 +138,10 @@ for bad in \
   's["changes"][0]["picture"] = {"chain": {"items": [{"text": "a", "kind": "odd"}]}}' \
   'del s["summary"]' 'del s["changes"][0]["cost"]' 's["changes"][0]["steps"] = []' \
   's["watch"][0]["level"] = "Huge"' 's["cases"]["items"][0]["result"] = "great"' \
-  's["sequence"]["steps"][0]["to"] = 7' 's["changes"][0]["steps"][0]["file"] = "B.java"'; do
+  's["sequence"]["steps"][0]["to"] = 7' 's["changes"][0]["steps"][0]["file"] = "B.java"' \
+  's["summary"] = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone."' \
+  's["cases"]["items"][0]["text"] = "Short. " + "w " * 21' \
+  's["terms"]["API"] = "w " * 21'; do
   variant "$bad"
   if "$tmp/wb/scripts/pr-visual.py" "$tmp/wb/prs/v.json" none >/dev/null 2>&1; then no "pr-visual.py must reject: $bad"; fi
 done

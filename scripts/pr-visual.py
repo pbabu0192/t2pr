@@ -34,7 +34,8 @@ steps, cost; each step with title, file, line, note). A "step": N in a picture i
 A step shows its file's diff hunks (all, or those holding a "hunks" string), or with "show" the
 unchanged lines start..end at the PR head; lines line..end are lit and must be in what it shows.
 learn adds a Learn tab: each concept needs a source; quiz has 3 to 5 questions; "change" links a
-concept to that change's chapter. Fails if the PR head moved since "head".
+concept to that change's chapter. Fails if the PR head moved since "head", or if any sentence the
+reader sees has over 20 words (Simplified Technical English; code in backticks is one word).
 Output lands next to steps.json; "none" writes the page without opening it.
 """
 import html, json, pathlib, re, shutil, subprocess, sys
@@ -56,6 +57,33 @@ spec = json.loads(spec_path.read_text())
 for key in ("repo", "number", "head", "title", "summary", "why", "changes"):
     spec.get(key) or fail(f"steps.json needs {key!r}")
 repo, number, head = spec["repo"], str(spec["number"]), spec["head"]
+
+# Simplified Technical English: at most MAX_WORDS words per sentence in every text the reader sees.
+# Code in backticks counts as one word. Labels and ids (NOT_PROSE) are not sentences.
+MAX_WORDS = 20
+NOT_PROSE = {"repo", "head", "state", "file", "source", "tag", "kind", "level", "result", "mark", "hunks", "show"}
+
+
+def long_sentences(value, where):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k not in NOT_PROSE:
+                yield from long_sentences(v, f"{where}.{k}" if where else k)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from long_sentences(v, f"{where}[{i}]")
+    elif isinstance(value, str):
+        text = re.sub(r"`[^`]*`", "CODE", value)
+        for n, sentence in enumerate(re.split(r"(?<=[.!?])\s+", text.strip()), 1):
+            words = len([w for w in sentence.split() if re.search(r"\w", w)])
+            if words > MAX_WORDS:
+                yield f"{where}, sentence {n}: {words} words: {sentence[:60]}…"
+
+
+too_long = list(long_sentences({k: v for k, v in spec.items() if k != "terms"}, "")) + \
+    [x for t, v in spec.get("terms", {}).items() for x in long_sentences(v, f"terms[{t!r}]")]
+too_long and fail(f"{len(too_long)} sentence(s) over {MAX_WORDS} words. Split each into short sentences; "
+                  "keep every fact.\n  " + "\n  ".join(too_long))
 
 now = gh("pr", "view", number, "-R", repo, "--json", "headRefOid", "-q", ".headRefOid").strip()
 now == head or fail(f"PR head moved from {head[:7]} to {now[:7]}; gather again and update steps.json")
