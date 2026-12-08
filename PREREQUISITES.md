@@ -11,7 +11,8 @@ skills.
 | `git` | Worktrees, history lookups, repo auto-detection from `origin` | |
 | [`gh`](https://cli.github.com) | `prsum`, PR checks and watch; GitHub Issues tracker | `gh auth login` |
 | `python3` | `scripts/pr-visual.py` (`prsum` views) | Standard library only |
-| [`acli`](https://developer.atlassian.com/cloud/acli/) | Jira tracker only | `brew tap atlassian/homebrew-acli && brew install acli`, then your own API token from [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens); setup in `.github/skills/tracker/JIRA.md` |
+| [Atlassian MCP server](https://github.com/atlassian/atlassian-mcp-server) | Jira tracker, preferred | In Copilot: `/mcp add`, URL `https://mcp.atlassian.com/v2/mcp`, browser login |
+| [`acli`](https://developer.atlassian.com/cloud/acli/) | Jira tracker: fallback when the MCP is not there, and `t2pr doctor` | `brew tap atlassian/homebrew-acli && brew install acli`, then your own API token from [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens); setup in `.github/skills/tracker/JIRA.md` |
 | [Herdr](https://herdr.dev) | Optional in-pane cue on `waiting_human`/`blocked` stops | Any OS; macOS also gets an `osascript` notification without it |
 
 Also: your own local clones of the repos you work in, with access already granted. The workbench

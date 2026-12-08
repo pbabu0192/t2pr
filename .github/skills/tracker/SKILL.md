@@ -1,6 +1,6 @@
 ---
 name: tracker
-description: "Tracker access: read tickets, and on approval create or update them (Jira via acli, GitHub Issues via gh), plus linked Confluence pages. Use to log in, read or write tickets, or read linked docs."
+description: "Tracker access: read tickets, and on approval create or update them (Jira via the Atlassian MCP server, else acli; GitHub Issues via gh), plus linked Confluence pages. Use to log in, read or write tickets, or read linked docs."
 ---
 
 # Tracker
@@ -15,6 +15,9 @@ file holds the commands.
    means Jira; `#123`, `owner/repo#123` or a `github.com/<owner>/<repo>/issues/<n>` URL means
    GitHub. Say which you inferred and suggest the `tracker:` block from `repositories.example.yaml`.
 3. Read the adapter before acting: [JIRA.md](JIRA.md) or [GITHUB.md](GITHUB.md).
+4. Jira only: if this session has Atlassian MCP tools (Rovo MCP server, `mcp.atlassian.com`), use
+   them, as in JIRA.md "Atlassian MCP". Else use `acli`. If an MCP call fails on auth or access,
+   say so once and use `acli` for the rest of the session.
 
 ## Refs and task folders
 
@@ -37,7 +40,9 @@ the current directory:
 cd '<engine or workbench checkout path>' && ./.github/skills/tracker/scripts/check-access.sh   # or: ... jira|github
 ```
 
-First-time setup: Jira runs `./.github/skills/tracker/scripts/setup-auth.sh` (see JIRA.md);
+This checks `acli` and `gh` only. With the Atlassian MCP, check access with `atlassianUserInfo`.
+
+First-time setup: Jira runs `/mcp add` for the Atlassian MCP (see JIRA.md), or `./.github/skills/tracker/scripts/setup-auth.sh` (see JIRA.md);
 GitHub runs `gh auth login`.
 
 ## Rules for both adapters

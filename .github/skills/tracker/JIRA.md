@@ -1,8 +1,29 @@
 # Jira adapter
 
-Use `acli`; each teammate authenticates with their own Atlassian email and API token.
+Use the Atlassian MCP server when this session has its tools; else use `acli`. Each teammate
+authenticates with their own Atlassian account.
 
-## Set up access
+## Atlassian MCP
+
+The Rovo MCP server (`https://mcp.atlassian.com/v2/mcp`), added to Copilot CLI with `/mcp add`.
+It logs in through the browser (OAuth); no API token.
+
+- If only `discover`, `executeRead` and `executeWrite` are listed, find each tool below with
+  `discover`, then run it with `executeRead` (reads) or `executeWrite` (writes).
+- Every call needs a `cloudId`: call `getAccessibleAtlassianResources` once and pick the site that
+  matches `tracker.jira.site`.
+- Read: `getJiraIssue`, `listJiraIssueComments`, `searchJiraIssuesUsingJql` (same JQL as below).
+- Write, only after approval as in SKILL.md: `createJiraIssue`, `editJiraIssue`,
+  `addOrEditJiraIssueComment`, `transitionJiraIssue`. Never call a delete tool.
+- Body format: get it from `getContentFormatGuide` before the first write; do not guess. Keep one
+  heading per template section, as in "ADF bodies".
+- After every write, read the work item back with `getJiraIssue` and check the structure.
+- Confluence: `getConfluenceContent`, `searchConfluence` (CQL); on a requested write,
+  `createConfluenceContent` or `updateConfluenceContent`, then read the page back.
+
+The steps below are the `acli` fallback, and the order to follow with either path.
+
+## Set up `acli` access
 
 Prerequisites:
 

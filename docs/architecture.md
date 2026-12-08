@@ -8,7 +8,7 @@ flowchart LR
     launcher --> captain["ticket-captain agent\n(coordinator)"]
     captain --> skill["ticket-workflow skill\n12-step lifecycle + gates"]
 
-    skill <-->|"read; write only on approval"| tracker[("tracker skill\nJira (acli) or GitHub Issues (gh)")]
+    skill <-->|"read; write only on approval"| tracker[("tracker skill\nJira (Atlassian MCP, else acli) or GitHub Issues (gh)")]
     skill -->|"INDEX.md picks what to load"| kb[("Knowledge layer\nknowledge/ technologies/\nexternal/ epics/")]
     skill <-->|"status.yaml + records"| tasks[("tasks/&lt;TICKET&gt;/\nlocal, gitignored")]
     skill -->|"start-work"| wt["Owning repo worktree\napproved slices only"]
