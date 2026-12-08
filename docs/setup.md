@@ -65,7 +65,10 @@ the entry and keeps the rest of the file. Without a terminal it uses `--name` an
 
 ## Tracker login and global rules
 
-- **Jira:** authenticate `acli` with your own API token (steps in `.github/skills/tracker/JIRA.md`).
+- **Jira:** add the Atlassian MCP server in Copilot (`/mcp add`, URL
+  `https://mcp.atlassian.com/v2/mcp`, browser login). Sessions use it first. Also authenticate
+  `acli` with your own API token as the fallback, and for `t2pr doctor` (steps in
+  `.github/skills/tracker/JIRA.md`).
 - **GitHub Issues:** `gh auth login`.
 - Run `/skills reload` in any Copilot session that was already open.
 - Optional: copy [`templates/copilot-instructions.example.md`](../templates/copilot-instructions.example.md)
