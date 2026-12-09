@@ -36,7 +36,8 @@ Make it fresh before each dispatch, in a temp folder (never the task folder), an
 copy=$(mktemp -d)/plan.md; awk '/^## Plan break/{s=1;next} s&&/^## /{s=0} !s' plan.md > "$copy"
 ```
 
-`<plan.md path>` in the briefs below means that copy.
+`<plan.md path>` in the briefs below means that copy. `<start>` is the output of `date +%s` just
+before you dispatch.
 
 Breaker brief (A–C):
 
@@ -50,7 +51,8 @@ Handoffs in scope: <handoff_source and cross-repo-handoff.md paths, or "none">
 Repo (read-only): <repo path>   Knowledge index: <workbench INDEX.md>
 Return at most 6 findings, most severe first. Each: severity (blocker|major|minor), claim,
 evidence (path:line, command output or doc URL; else "unproven", which cannot be a blocker),
-proposed change. No preamble. Stop after 10 minutes.
+proposed change. No preamble. Time limit: 10 minutes from <start>; check `date +%s` at each
+step, and at the limit return what you have.
 ```
 
 Reader brief (D):
@@ -58,7 +60,8 @@ Reader brief (D):
 ```
 You are a reader who was not there. Read-only. Read ONLY <plan.md path>: no repo, no notes, no ticket.
 In at most 6 lines: Problem · Change · Not changing · Slice order · Unclear (each term or step you
-could not resolve from the plan alone, or "none"). No findings, no advice. Stop after 5 minutes.
+could not resolve from the plan alone, or "none"). No findings, no advice. Time limit: 5 minutes from <start>; check `date +%s`
+at each step, and at the limit return what you have.
 ```
 
 ## Readiness
@@ -69,7 +72,8 @@ After the last breaker round, one fresh sub-agent (same model) checks every slic
 You implement slices exactly as written. Read-only; you may read the repos to confirm names exist.
 Plan: <plan.md path>   Repos: <one path per repo the plan changes>
 For each slice: GO or NO-GO. A NO-GO lists each file, function, type or value you would have to
-guess, with the candidates you found (path:line). At most 10 lines. Stop after 10 minutes.
+guess, with the candidates you found (path:line). At most 10 lines. Time limit: 10 minutes from <start>;
+check `date +%s` at each step, and at the limit return what you have.
 ```
 
 - A NO-GO returns to Design. A fix that is a material change reruns the affected lanes, D and

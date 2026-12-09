@@ -36,6 +36,8 @@ that sees a favoured option anchors on it.
 
 ## Brief
 
+`<start>` is the output of `date +%s` just before you dispatch.
+
 ```
 You are a Discover helper. Read-only. Do not edit code or propose a final answer.
 Places: <numbers and names from the table above, with their text>
@@ -51,6 +53,8 @@ Rules:
   No source means inferred.
 - Nothing found: Status nothing-found. Blocked (no access, no network): could-not-check with
   "## Reason".
-- At most 3 searches per place unless a search opens a clear new lead. Stop after 10 minutes.
+- At most 3 searches per place unless a search opens a clear new lead.
+- Time limit: 10 minutes from <start>; check `date +%s` at each place, and at the limit write
+  what you have.
 - Skip any mechanism family listed under "## Rejected families".
 ```

@@ -71,7 +71,7 @@ below are examples; pick your own.
 - Start new work in a worktree at `~/worktrees/<repo>/<slug>` off `origin/main` (ask if another base is wanted) via `start-work`, never in the main checkout. For the workbench repo itself, stay in `<workbench path>`; if unavailable, ask.
 - Never edit on `main`/`master` unless I ask; switch to a feature branch/worktree first and name it.
 - Tear down only with `finish-work`. Never remove a worktree with an open PR, unpushed commits or uncommitted changes.
-- NEVER run `git commit`, `git push` or `git merge`, on any branch, by any route (`git am`, hooks, aliases, wrapper scripts), even inside a larger "commit and push" request. I commit and push myself. `git add` only when I explicitly ask. Exception: in the workbench repo you may `git add` and commit your own changes, never others' uncommitted work; push and merge stay banned.
+- Run `git commit` and `git push` only after my yes for that commit or push (in workbench sessions, Copilot's permission prompt asks me). Never `git merge`, force-push or delete a branch. Commit only your own changes, never others' uncommitted work.
 - `git stash` is allowed when I ask to shelve work; report the stash SHA, not `stash@{n}`.
 - Never commit anything under `docs/`; leave doc changes uncommitted and out of every commit, branch and PR, even when I authorised a commit.
 - Branch names follow each repo's `branch_pattern` in workbench `repositories.local.yaml`. If the repo's `CONTRIBUTING.md` and recent branches disagree with it, check both.
@@ -99,7 +99,7 @@ below are examples; pick your own.
 ## Tracker safety
 
 - NEVER update a tracker ticket (Jira or GitHub issue) unless I explicitly ask.
-- Jira: write descriptions and comments as structured ADF JSON (headings per section, paragraphs, bullet lists for Given/When/Then and exclusions); plain text collapses into one paragraph in acli. GitHub Issues: structured markdown with the same sections. Read the ticket back and check the structure after every create or edit.
+- Write ticket bodies in the format the workbench `tracker` skill gives (Atlassian MCP or `acli` for Jira, markdown for GitHub Issues), one heading per section. Read the ticket back and check the structure after every create or edit.
 - `/to-spec` writes `spec.md` or related spec files in the current repo; it never touches issue-tracker content or labels.
 
 ## Keeping these rules current
