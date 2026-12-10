@@ -60,7 +60,9 @@ Explains in ASD-STE100 Simplified Technical English. Read-only: no code leaves t
   mind for follow-ups. A note on a check-yourself question is your answer: the builder says
   right, partly or wrong, and why.
 - The builder stops when you close the page or after 60 minutes with no question. `kickoff -w
-  --resume <PR>` starts it again on the same page and warns if the PR changed.
+  --resume <PR>` starts it again on the same page and warns if the PR changed. If the builder is
+  blocked or fails, you get a notification with the reason; details are in `builder.log` in the
+  page folder.
 - Needs the safety guard (`t2pr doctor`), which keeps it read-only on GitHub. Without Node.js
   (npx) you still get the page; you only cannot ask questions on it.
 - A bare PR number uses the current clone's `origin`; outside a clone you pick from registered
