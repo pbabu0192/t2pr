@@ -38,7 +38,10 @@ IDLE_ENDS = {"assistant.turn_end", "abort"}
 LOCK_STALE_SECONDS = 180
 HERDR_TTL_MS = 120000
 HERDR_RENEW_SECONDS = 60
-DIM, BOLD, RESET = "\x1b[2m", "\x1b[1m", "\x1b[0m"
+TOPIC = "\x1b[1;36m"          # bold cyan
+RECAP_LABEL = "\x1b[3;33m"    # italic yellow
+RECAP_TEXT = "\x1b[3;90m"     # italic grey
+RESET = "\x1b[0m"
 
 
 def state_dir():
@@ -241,11 +244,11 @@ def main():
     lines = []
     t = topic(payload)
     if t:
-        lines.append(f"{BOLD}◆ {t}{RESET}")
+        lines.append(f"{TOPIC}◆ {t}{RESET}")
         herdr_title(t, payload.get("session_id", ""))
     r = recap(payload)
     if r:
-        lines.append(f"{DIM}※ recap: {r}{RESET}")
+        lines.append(f"{RECAP_LABEL}※ recap:{RESET} {RECAP_TEXT}{r}{RESET}")
     other = chained(raw)
     if other:
         lines.append(other)

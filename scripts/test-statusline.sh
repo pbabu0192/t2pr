@@ -68,7 +68,7 @@ wait_cache() {
 # Topic: Copilot's session name outside t2pr; nothing when there is none.
 write_events 0
 out=$(run)
-[ "$(printf '%s\n' "$out" | head -1)" = "$(printf '\033[1m◆ Fix login bug\033[0m')" ] || no "session name topic: $out"
+[ "$(printf '%s\n' "$out" | head -1)" = "$(printf '\033[1;36m◆ Fix login bug\033[0m')" ] || no "session name topic: $out"
 out=$(run '')
 [ -z "$out" ] || no "no name, no recap: nothing printed, got: $out"
 
@@ -93,7 +93,7 @@ out=$(run)
 has "$out" 'recap' && no "recap shown before it was written: $out"
 wait_cache
 out=$(run)
-has "$out" '※ recap: Fixed recap.' || no "recap after idle: $out"
+has "$out" "$(printf '\033[3;33m※ recap:\033[0m \033[3;90mFixed recap.\033[0m')" || no "recap after idle: $out"
 args=$(cat "$tmp/copilot.args" 2>/dev/null || true)
 has "$args" 'Developer: fix login redirect' || no "recap prompt has the developer's prompt"
 has "$args" 'Edited: src/login.ts (edit)' || no "recap prompt has the edited file"
