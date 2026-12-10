@@ -38,6 +38,7 @@ EOF
 cat > "$tmp/bin/copilot" <<EOF
 #!/bin/sh
 printf '%s\n' "\$@" > "$tmp/copilot.args"
+exit "\$(cat "$tmp/copilot.rc" 2>/dev/null || echo 0)"
 EOF
 cat > "$tmp/bin/osascript" <<EOF
 #!/bin/sh
@@ -203,6 +204,16 @@ for want in '-p' '--no-ask-user' '--allow-all' 'shell(gh pr comment:*)' 'shell(g
   printf '%s\n' "$args" | grep -Fq -- "$want" || no "builder launch missing: $want"
 done
 printf '%s\n' "$out" | grep -Fq 'notification when the page is ready' || no "start must tell the user what happens next: $out"
+if grep -Fq 'page builder failed' "$tmp/notify.log" 2>/dev/null; then no "a builder that exits 0 must not notify a failure"; fi
+
+# A builder that exits with an error notifies and logs it; nobody watches its terminal.
+rm -f "$tmp/copilot.args" "$dir/builder.pid"
+echo 3 > "$tmp/copilot.rc"
+"$tmp/wb/scripts/pr-page.sh" resume "$dir" >/dev/null 2>&1 || no "resume must start even if the builder later fails"
+sleep 1
+grep -Fq 'o/r#5: page builder failed (exit 3)' "$tmp/notify.log" 2>/dev/null || no "a failed builder must notify"
+grep -Fq 'page builder failed (exit 3)' "$dir/builder.log" 2>/dev/null || no "a failed builder must log the failure"
+rm -f "$tmp/copilot.rc"
 
 # A running builder blocks a second one.
 sh -c 'sleep 30' &

@@ -16,6 +16,9 @@ moved.
 - Tag each reason `stated` (PR body, ticket, commit message, review thread; name it) or
   `inferred`. Never present an inference as the author's reason.
 - Never ask the user anything in the terminal; there is nobody there.
+- If something blocks the work (a missing file, a failed login, lavish will not open, a tool that
+  fails or returns nothing), do not end silently: write it under `## Last stopped` in `context.md`,
+  notify as in Stop with "<repo>#<n>: page builder blocked: <reason>", then stop.
 
 ## Start
 

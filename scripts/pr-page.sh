@@ -9,6 +9,7 @@ set -eu
 # The page folder is <workbench>/prs/<repo>-<n>/ and holds steps.json and context.md, written
 # by the pr-explain skill. The builder is a headless Copilot run that follows
 # .github/skills/pr-explain/BUILDER.md; its pid is in builder.pid and its log in builder.log.
+# A builder that exits with an error gets a macOS notification and a line in builder.log.
 # Env: COPILOT_BIN, PRSUM_MODEL, PRSUM_EFFORT.
 
 usage() {
@@ -85,10 +86,21 @@ $deny_list
 EOF
 T2PR_SESSION=1 T2PR_SCOPE=prsum T2PR_TASK_DIR=
 export T2PR_SESSION T2PR_SCOPE T2PR_TASK_DIR
-nohup "$copilot_bin" "$@" \
+# Nobody watches the builder: if it exits with an error (login, crash), notify and log it.
+# builder.pid is this wrapper; the guard finds the session marker on Copilot's parent.
+nohup sh -c '
+  log=$1 label=$2; shift 2
+  "$@" > "$log" 2>&1
+  rc=$?
+  [ "$rc" -eq 0 ] && exit 0
+  msg="$label: page builder failed (exit $rc). See $log"
+  echo "$msg" >> "$log"
+  command -v osascript >/dev/null 2>&1 &&
+    osascript -e "on run argv" -e "display notification (item 1 of argv) with title \"prsum\" sound name \"Basso\"" -e "end run" "$msg"
+  exit "$rc"' sh "$dir/builder.log" "$repo#$number" "$copilot_bin" "$@" \
   --model "$model" --reasoning-effort "$effort" \
   --no-ask-user --allow-all \
-  -p "$prompt" > "$dir/builder.log" 2>&1 &
+  -p "$prompt" > /dev/null 2>&1 &
 echo "$!" > "$dir/builder.pid"
 "$script_dir/session-marker.sh" "$(cat "$dir/builder.pid")" prsum
 
