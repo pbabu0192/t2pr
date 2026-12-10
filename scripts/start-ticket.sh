@@ -259,6 +259,9 @@ else
   mark_session "$root/tasks/$ticket/$repository"
   task_instruction="Handle $ticket_label. Start with intake and stop at the next human gate."
 fi
+# Names the session after the ticket for Copilot's Sessions list and --resume; the status line
+# (scripts/statusline.py) adds the short title once status.yaml has one.
+[ "$route" = verify ] || set -- "$@" --name "$ticket"
 
 exec "$copilot_bin" "$@" \
   --model "$model" --reasoning-effort "$effort" \

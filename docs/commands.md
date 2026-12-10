@@ -30,6 +30,19 @@ every worktree reads the same pack, loads the `ticket-captain` agent and the ski
 intake. It writes a plan and stops; nothing is built until you approve. The 12 phases:
 [`WORKFLOW.md`](../WORKFLOW.md).
 
+### Status line: topic and recap
+
+`t2pr doctor` sets Copilot's `statusLine` to `scripts/statusline.py`, for every Copilot session:
+
+- **Topic**, always shown: `◆ PROJ-123 · <first five words of the title>` in a ticket session,
+  otherwise Copilot's session name. Under herdr the topic also labels the pane.
+- **Recap**, shown when the agent has finished and you have not prompted for 2 minutes:
+  `※ recap: <what it worked on, what changed, what waits on you>`. It hides when you prompt.
+  One cheap `copilot -p` call (`scripts/recap.py`, model `t2pr_recap_model` in `models.sh`) per
+  idle stretch; each session's recaps reuse one session named `t2pr recap`.
+- A status line you set before runs under these rows. `T2PR_RECAP=off` turns the recap off;
+  `T2PR_RECAP_IDLE_MIN` changes the 2 minutes.
+
 ## Shaping (`-s`)
 
 States the problem without a solution; checks it is real (searches the tracker for duplicates,

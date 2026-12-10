@@ -118,6 +118,12 @@ guard_cmd="python3 '$root/scripts/guard.py'"
 printf '{\n  "version": 1,\n  "hooks": {\n    "preToolUse": [\n      { "type": "command", "bash": "%s", "timeoutSec": 10 }\n    ]\n  }\n}\n' \
   "$(printf '%s' "$guard_cmd" | sed 's/\\/\\\\/g; s/"/\\"/g')" > "$hooks_dir/t2pr-guard.json"
 ok "safety guard on: agents cannot push, merge or change tickets without you"
+# Status line: session topic always, recap after 2 idle minutes. A status line set before is
+# kept and shown under t2pr's rows. See scripts/statusline.py.
+case $(python3 "$root/scripts/statusline.py" --install 2>/dev/null || echo skipped) in
+  set|kept) ok "status line on: session topic, and a recap when you come back" ;;
+  *) warn "status line not set: Copilot's settings.json could not be read as JSON" ;;
+esac
 link=$agents_skills/pr-explain
 if [ "$(readlink "$link" 2>/dev/null || true)" = "$root/.github/skills/pr-explain" ]; then
   ok "/pr-explain works in every Copilot chat"
