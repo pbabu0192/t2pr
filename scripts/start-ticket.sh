@@ -27,6 +27,8 @@ Options (before the flag):
   -m, --model MODEL     default $default_model, or set KICKOFF_MODEL
   -e, --effort EFFORT   default $default_effort, or set KICKOFF_EFFORT
                         one of: $t2pr_efforts
+  --here                inside a Copilot chat (the /kickoff skill): turn on the guard
+                        for this chat and print the folders and the task, no new Copilot
   -h, --help            this help
 
 Old names still work: prsum <PR> = kickoff -w <PR>; t2pr feedback = kickoff -f.
@@ -47,6 +49,7 @@ model=${KICKOFF_MODEL:-$default_model}
 effort=${KICKOFF_EFFORT:-$default_effort}
 idea_mode=''
 route=''
+here=0
 
 while [ "$#" -gt 0 ]; do
   case $1 in
@@ -76,6 +79,7 @@ while [ "$#" -gt 0 ]; do
     -l|--learn) route=learn; shift; break ;;
     -v|--verify) route=verify; shift; break ;;
     -f|--feedback) route=feedback; shift; break ;;
+    --here) here=1; shift ;;
     -h|--help) help_text; exit 0 ;;
     --) shift; break ;;
     -?*) echo "unknown option: $1" >&2; usage ;;
@@ -86,6 +90,11 @@ done
 check_effort "$effort"
 
 # Routes to the other launchers; the flags after the route flag are theirs.
+if [ "$here" -eq 1 ]; then
+  case $route in
+    walkthrough|learn) echo "In a chat, use the pr-explain skill: /pr-explain $*"; exit 0 ;;
+  esac
+fi
 case $route in
   walkthrough) exec "$script_dir/pr-explain.sh" -m "$model" -e "$effort" "$@" ;;
   learn) exec "$script_dir/pr-explain.sh" -m "$model" -e "$effort" --learn "$@" ;;
@@ -107,11 +116,69 @@ system_tmp_dir=$(CDPATH= cd -- /tmp && pwd -P)
 
 # Marks this process (it execs copilot, so $$ is the Copilot pid) as a t2pr session for
 # scripts/guard.py, and exports the same values for hooks that inherit the environment.
+# With --here, the marker goes on the running Copilot chat instead (see chat_pid).
 mark_session() {
-  "$script_dir/session-marker.sh" "$$" kickoff "$1"   # also records both roots
+  "$script_dir/session-marker.sh" "$session_pid" kickoff "$1"   # also records both roots
   T2PR_SESSION=1 T2PR_SCOPE=kickoff T2PR_TASK_DIR=$1
   export T2PR_SESSION T2PR_SCOPE T2PR_TASK_DIR
 }
+
+# The outermost parent process named copilot: the chat that runs this script. The guard walks
+# parents from its hook, so the marker must be on a process above the hook. T2PR_SESSION_PID
+# overrides it (tests).
+chat_pid() {
+  [ -z "${T2PR_SESSION_PID:-}" ] || { echo "$T2PR_SESSION_PID"; return; }
+  p=$$ found='' i=0
+  while [ "$i" -lt 30 ]; do
+    p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ') || break
+    case $p in ''|0|1) break ;; esac
+    c=$(ps -o comm= -p "$p" 2>/dev/null) || break
+    [ "${c##*/}" = copilot ] && found=$p
+    i=$((i + 1))
+  done
+  echo "$found"
+}
+
+# Starts Copilot with the task and the Copilot args (folders, deny list); with --here, prints
+# them for the chat that is already open.
+start_session() { # <task instruction> -- <copilot args>
+  task=$1; shift 2
+  if [ "$here" -eq 0 ]; then
+    exec "$copilot_bin" "$@" \
+      --model "$model" --reasoning-effort "$effort" \
+      --experimental \
+      --allow-all \
+      --allow-tool 'shell(osascript:*)' \
+      --allow-tool 'shell(herdr notification:*)' \
+      --allow-tool 'shell(git:*)' \
+      --allow-tool 'shell(gh:*)' \
+      --agent ticket-captain \
+      -i "$allow_all_warning
+
+$(roots_prompt) $task"
+  fi
+  echo "t2pr session on: the safety guard now covers this chat."
+  while [ "$#" -gt 0 ]; do
+    case $1 in
+      -C) echo "Repo folder: $2"; shift 2 ;;
+      --add-dir) # temp folders: Copilot asks for them when needed
+        case $2 in "${TMPDIR:-/tmp}"|"$system_tmp_dir") ;; *) echo "Folder: /add-dir $2" ;; esac
+        shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  echo "Model for t2pr: $model, effort $effort (/model to change; effort is fixed per chat)."
+  echo "Task: $(roots_prompt) $task"
+}
+
+session_pid=$$
+if [ "$here" -eq 1 ]; then
+  session_pid=$(chat_pid)
+  [ -n "$session_pid" ] || {
+    echo "--here works only inside a Copilot CLI chat (no copilot process above this one)" >&2
+    exit 1
+  }
+fi
 
 registry_get() {
   key=$1
@@ -130,7 +197,7 @@ repos_root_cfg=$(registry_get repos_root)
 worktrees_root_cfg=$(registry_get worktrees_root)
 worktrees_root_cfg=${worktrees_root_cfg:-$HOME/worktrees}
 
-command -v "$copilot_bin" >/dev/null || {
+[ "$here" -eq 1 ] || command -v "$copilot_bin" >/dev/null || {
   echo "copilot not found on PATH" >&2
   exit 1
 }
@@ -167,18 +234,8 @@ else
 $deny_list
 EOF
   mark_session ''
-  exec "$copilot_bin" "$@" \
-    --model "$model" --reasoning-effort "$effort" \
-    --experimental \
-    --allow-all \
-    --allow-tool 'shell(osascript:*)' \
-    --allow-tool 'shell(herdr notification:*)' \
-    --allow-tool 'shell(git:*)' \
-    --allow-tool 'shell(gh:*)' \
-    --agent ticket-captain \
-    -i "$allow_all_warning
-
-$(roots_prompt) $task_instruction"
+  start_session "$task_instruction" -- "$@"
+  exit 0
 fi
 
 if [ "$route" != verify ]; then
@@ -260,15 +317,4 @@ else
   task_instruction="Handle $ticket_label. Start with intake and stop at the next human gate."
 fi
 
-exec "$copilot_bin" "$@" \
-  --model "$model" --reasoning-effort "$effort" \
-  --experimental \
-  --allow-all \
-  --allow-tool 'shell(osascript:*)' \
-  --allow-tool 'shell(herdr notification:*)' \
-  --allow-tool 'shell(git:*)' \
-  --allow-tool 'shell(gh:*)' \
-  --agent ticket-captain \
-  -i "$allow_all_warning
-
-$(roots_prompt) $task_instruction"
+start_session "$task_instruction" -- "$@"
