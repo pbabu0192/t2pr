@@ -53,8 +53,8 @@ awk '/^  svc-asn:/{c=1} /^  svc-infra:/{c=0} c && /branch_pattern: feat\/<ticket
   awk '/^  svc-infra:/{c=1} /^  svc-new:/{c=0} c && /branch_pattern: feat-<ticket>\/<short-slug>$/{f=1} END{exit !f}' "$reg" &&
   awk '/^  svc-new:/{c=1} c && /branch_pattern: feat\/<ticket>-<short-slug>$/{f=1} END{exit !f}' "$reg" &&
   ok "branch names: each repo's own shape; default for a repo with no ticket branches" || bad "branch names ($(cat "$reg"))"
-has "$out" 'Jira login works' && [ -L "$tmp/agents/pr-explain" ] && [ -f "$tmp/copilot/hooks/t2pr-guard.json" ] &&
-  ok "login checked, guard on, /pr-explain linked" || bad "login, guard, link ($out)"
+has "$out" 'Jira login works' && [ -L "$tmp/agents/pr-explain" ] && [ -L "$tmp/agents/kickoff" ] && [ -f "$tmp/copilot/hooks/t2pr-guard.json" ] &&
+  ok "login checked, guard on, /pr-explain and /kickoff linked" || bad "login, guard, link ($out)"
 has "$out" '🎉 Ready.' && has "$out" 'kickoff WHU-123' && ok "ends ready, with a kickoff example in the team's key" || bad "ready ($out)"
 
 # Run again: done steps pass, nothing is asked.

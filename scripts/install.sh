@@ -118,16 +118,22 @@ guard_cmd="python3 '$root/scripts/guard.py'"
 printf '{\n  "version": 1,\n  "hooks": {\n    "preToolUse": [\n      { "type": "command", "bash": "%s", "timeoutSec": 10 }\n    ]\n  }\n}\n' \
   "$(printf '%s' "$guard_cmd" | sed 's/\\/\\\\/g; s/"/\\"/g')" > "$hooks_dir/t2pr-guard.json"
 ok "safety guard on: agents cannot push, merge or change tickets without you"
-link=$agents_skills/pr-explain
-if [ "$(readlink "$link" 2>/dev/null || true)" = "$root/.github/skills/pr-explain" ]; then
-  ok "/pr-explain works in every Copilot chat"
-elif ask "Use /pr-explain (explain a pull request) in every Copilot chat, not only in t2pr? [Y/n]" y; then
-  mkdir -p "$agents_skills"
-  ln -sfn "$root/.github/skills/pr-explain" "$link"
-  ok "/pr-explain works in every Copilot chat"
-else
-  ok "/pr-explain only in t2pr sessions (prsum <PR> works everywhere)"
-fi
+for s in pr-explain kickoff; do
+  case $s in
+    pr-explain) what='explain a pull request'; alt='prsum <PR> works everywhere' ;;
+    kickoff) what='start t2pr work in the chat you are in'; alt='kickoff works in every terminal' ;;
+  esac
+  link=$agents_skills/$s
+  if [ "$(readlink "$link" 2>/dev/null || true)" = "$root/.github/skills/$s" ]; then
+    ok "/$s works in every Copilot chat"
+  elif ask "Use /$s ($what) in every Copilot chat, not only in t2pr? [Y/n]" y; then
+    mkdir -p "$agents_skills"
+    ln -sfn "$root/.github/skills/$s" "$link"
+    ok "/$s works in every Copilot chat"
+  else
+    ok "/$s only in t2pr sessions ($alt)"
+  fi
+done
 command -v kickoff >/dev/null 2>&1 || add_next "add the kickoff and prsum commands: $(tilde "$root")/scripts/t2pr install"
 
 echo

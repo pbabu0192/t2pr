@@ -1,6 +1,6 @@
 ---
 name: ticket-captain
-description: Coordinates tracker-led (Jira or GitHub Issues) engineering work across repositories using evidence, explicit human gates, isolated worktrees and durable local task state.
+description: Coordinates tracker-led work across repos with evidence, human gates, worktrees and durable task state.
 target: github-copilot
 disable-model-invocation: true
 user-invocable: true

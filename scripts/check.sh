@@ -24,6 +24,7 @@ required="
 .github/skills/tracker/scripts/check-access.sh
 .github/skills/pr-explain/SKILL.md
 .github/skills/t2pr-feedback/SKILL.md
+.github/skills/kickoff/SKILL.md
 .github/skills/feedback-to-ticket/SKILL.md
 scripts/feedback.py
 scripts/models.sh
@@ -309,6 +310,18 @@ verify_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -v 42 example-servi
 printf '%s\n' "$verify_out" | grep -Fq 'Use the verify-change skill on 42 in example-service.' &&
   printf '%s\n' "$verify_out" | grep -Fq -- "-C $tmp/repo-clones" || {
   echo "kickoff -v must start verify-change in the repo clone (got: $verify_out)" >&2; exit 1; }
+# --here (the /kickoff skill): no new Copilot; marks the chat's pid and prints folders and task.
+here_out=$(COPILOT_BIN=false T2PR_SESSION_PID=$$ "$tmp/scripts/start-ticket.sh" --here PROJ-996 example-service 2>&1)
+printf '%s\n' "$here_out" | grep -Fq 't2pr session on' &&
+  printf '%s\n' "$here_out" | grep -Fq "Repo folder: $tmp/repo-clones" &&
+  printf '%s\n' "$here_out" | grep -Fq "Folder: /add-dir $tmp" &&
+  printf '%s\n' "$here_out" | grep -Fq 'Task: ' &&
+  printf '%s\n' "$here_out" | grep -Fq 'Handle PROJ-996.' &&
+  grep -Fq "T2PR_TASK_DIR=$tmp/tasks/PROJ-996/example-service" "$T2PR_STATE_DIR/sessions/$$" 2>/dev/null || {
+  echo "kickoff --here must mark the chat pid and print folders and task (got: $here_out)" >&2; exit 1; }
+rm -f "$T2PR_STATE_DIR/sessions/$$"
+T2PR_SESSION_PID=$$ "$tmp/scripts/start-ticket.sh" --here -w o/r#42 2>&1 | grep -Fq '/pr-explain o/r#42' || {
+  echo "kickoff --here -w must point to the pr-explain skill" >&2; exit 1; }
 gh_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" 'https://github.com/o/example-service/issues/7' example-service 2>&1)
 printf '%s\n' "$gh_out" | grep -Fq 'Handle O--EXAMPLE-SERVICE-7 (tracker ref o/example-service#7).' || {
   echo "start-ticket.sh must launch a GitHub issue URL as its task folder and ref" >&2
