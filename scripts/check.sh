@@ -214,6 +214,8 @@ fi
 
 COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -s "shape 'this' & that" | grep -q 'Shape a ticket'
 shape_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -s "shape 'this' & that" 2>&1)
+printf '%s\n' "$shape_out" | grep -Fq -- "--name Shape: shape 'this' & that" || {
+  echo "start-ticket.sh -s must name the session (got: $shape_out)" >&2; exit 1; }
 printf '%s\n' "$shape_out" | grep -Fq -- "Workbench checkout: $tmp" || {
   echo "start-ticket.sh must pass the workbench checkout for shaping" >&2
   exit 1
@@ -232,10 +234,12 @@ mkdir -p "$tmp/copilot-home/hooks"
 printf '{"hooks":{"preToolUse":[{"bash":"python3 %s/scripts/guard.py"}]}}\n' "$tmp" > "$tmp/copilot-home/hooks/t2pr-guard.json"
 COPILOT_HOME=$tmp/copilot-home; export COPILOT_HOME   # prsum needs the guard hook
 route_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -w o/r#42 2>&1)
-printf '%s\n' "$route_out" | grep -Fq 'pr-explain skill on o/r#42.' || {
+printf '%s\n' "$route_out" | grep -Fq 'pr-explain skill on o/r#42.' &&
+  printf '%s\n' "$route_out" | grep -Fq -- '--name PR o/r#42' || {
   echo "kickoff -w must explain the PR (got: $route_out)" >&2; exit 1; }
 route_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -e high -l o/r#42 2>&1)
 printf '%s\n' "$route_out" | grep -Fq 'pr-explain skill on o/r#42 at level 2.' &&
+  printf '%s\n' "$route_out" | grep -Fq -- '--name Learn o/r#42' &&
   printf '%s\n' "$route_out" | grep -Fq -- '--reasoning-effort high' || {
   echo "kickoff -l must ask for level 2 and keep the effort (got: $route_out)" >&2; exit 1; }
 help_out=$("$tmp/scripts/start-ticket.sh" -h 2>&1) || { echo "kickoff -h must exit 0" >&2; exit 1; }
@@ -299,15 +303,19 @@ printf '%s\n' "$launch_out" | grep -Fq -- "Workbench checkout: $tmp" || {
 }
 adhoc_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -a "fix the typo in the banner" example-service 2>&1)
 printf '%s\n' "$adhoc_out" | grep -Fq 'Ad-hoc task ADHOC-1 in example-service, no tracker ticket' &&
+  printf '%s\n' "$adhoc_out" | grep -Fq -- '--name ADHOC-1 · fix the typo in the banner' &&
   grep -Fq 'tracker_ref: "none"' "$tmp/tasks/ADHOC-1/example-service/status.yaml" 2>/dev/null || {
   echo "kickoff -a must create ADHOC-1 with no tracker (got: $adhoc_out)" >&2; exit 1; }
 COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -a "second job" example-service 2>&1 | grep -Fq 'Ad-hoc task ADHOC-2' || {
   echo "kickoff -a must take the next free ADHOC number" >&2; exit 1; }
-COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" ADHOC-1 example-service 2>&1 | grep -Fq 'Handle ADHOC-1 (tracker ref none).' || {
-  echo "kickoff ADHOC-1 must resume the ad-hoc task with no tracker" >&2; exit 1; }
+resume_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" ADHOC-1 example-service 2>&1)
+printf '%s\n' "$resume_out" | grep -Fq 'Handle ADHOC-1 (tracker ref none).' &&
+  printf '%s\n' "$resume_out" | grep -Fq -- '--name ADHOC-1 · fix the typo in the banner' || {
+  echo "kickoff ADHOC-1 must resume the ad-hoc task with no tracker, named by its title (got: $resume_out)" >&2; exit 1; }
 rm -rf "$tmp/tasks/ADHOC-1" "$tmp/tasks/ADHOC-2"
 verify_out=$(COPILOT_BIN=echo "$tmp/scripts/start-ticket.sh" -v 42 example-service 2>&1)
 printf '%s\n' "$verify_out" | grep -Fq 'Use the verify-change skill on 42 in example-service.' &&
+  printf '%s\n' "$verify_out" | grep -Fq -- '--name Verify example-service#42' &&
   printf '%s\n' "$verify_out" | grep -Fq -- "-C $tmp/repo-clones" || {
   echo "kickoff -v must start verify-change in the repo clone (got: $verify_out)" >&2; exit 1; }
 # --here (the /kickoff skill): no new Copilot; marks the chat's pid and prints folders and task.
@@ -317,6 +325,7 @@ printf '%s\n' "$here_out" | grep -Fq 't2pr session on' &&
   printf '%s\n' "$here_out" | grep -Fq "Folder: /add-dir $tmp" &&
   printf '%s\n' "$here_out" | grep -Fq 'Task: ' &&
   printf '%s\n' "$here_out" | grep -Fq 'Handle PROJ-996.' &&
+  printf '%s\n' "$here_out" | grep -Fq 'Name: /rename PROJ-996 · example-service' &&
   grep -Fq "T2PR_TASK_DIR=$tmp/tasks/PROJ-996/example-service" "$T2PR_STATE_DIR/sessions/$$" 2>/dev/null || {
   echo "kickoff --here must mark the chat pid and print folders and task (got: $here_out)" >&2; exit 1; }
 rm -f "$T2PR_STATE_DIR/sessions/$$"

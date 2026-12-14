@@ -21,10 +21,10 @@ guard. This skill does the same in the chat that is open now. The arguments are 
 
 ## After `--here`
 
-It prints `Repo folder:`, `Folder: /add-dir …` lines, `Model for t2pr:` and `Task:`.
+It prints `Repo folder:`, `Folder: /add-dir …` lines, `Name: /rename …`, `Model for t2pr:` and `Task:`.
 
 1. Show the user, in one short list, what only they can do (an agent cannot run slash commands):
-   each `/add-dir` line; `/model <model>` if the chat uses another model. If the repo folder is
+   each `/add-dir` line; the `/rename` line; `/model <model>` if the chat uses another model. If the repo folder is
    not this chat's folder, say so: work there with absolute paths, or restart in it.
 2. Read the `ticket-captain` agent (`<engine>/.github/agents/ticket-captain.agent.md`) and follow
    it as if the chat had started with it.
