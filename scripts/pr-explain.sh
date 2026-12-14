@@ -146,7 +146,10 @@ EOF
 T2PR_SESSION=1 T2PR_SCOPE=prsum T2PR_TASK_DIR=
 export T2PR_SESSION T2PR_SCOPE T2PR_TASK_DIR
 
+name="PR $repo#$number"
+[ "$level" = 2 ] && name="Learn $repo#$number"
 exec "$copilot_bin" "$@" \
+  --name "$name" \
   --model "$model" --reasoning-effort "$effort" \
   --allow-all \
   --allow-tool 'shell(gh pr view:*)' --allow-tool 'shell(gh pr diff:*)' \

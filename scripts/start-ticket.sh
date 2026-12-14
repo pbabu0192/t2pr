@@ -139,12 +139,16 @@ chat_pid() {
   echo "$found"
 }
 
-# Starts Copilot with the task and the Copilot args (folders, deny list); with --here, prints
-# them for the chat that is already open.
+# A short session name for the Copilot sessions list, e.g. "PROJ-123 · Fix retries".
+short() { printf '%s\n' "$1" | head -1 | cut -c1-50; }
+
+# Starts Copilot with the task and the Copilot args (folders, deny list), named $session_name;
+# with --here, prints them for the chat that is already open.
 start_session() { # <task instruction> -- <copilot args>
   task=$1; shift 2
   if [ "$here" -eq 0 ]; then
     exec "$copilot_bin" "$@" \
+      --name "$session_name" \
       --model "$model" --reasoning-effort "$effort" \
       --experimental \
       --allow-all \
@@ -167,6 +171,7 @@ $(roots_prompt) $task"
       *) shift ;;
     esac
   done
+  echo "Name: /rename $session_name"
   echo "Model for t2pr: $model, effort $effort (/model to change; effort is fixed per chat)."
   echo "Task: $(roots_prompt) $task"
 }
@@ -233,6 +238,8 @@ else
   while IFS= read -r a; do set -- "$@" "$a"; done <<EOF
 $deny_list
 EOF
+  if [ "$idea_mode" = explore ]; then session_name="Explore: $(short "$idea_text")"
+  else session_name="Shape: $(short "$idea_text")"; fi
   mark_session ''
   start_session "$task_instruction" -- "$@"
   exit 0
@@ -308,11 +315,20 @@ if [ "$idea_mode" = adhoc ]; then
   status_file="$root/tasks/$ticket/$repository/status.yaml"
   sed 's/^tracker_ref:.*/tracker_ref: "none"/' "$status_file" > "$status_file.new" && mv "$status_file.new" "$status_file"
   mark_session "$root/tasks/$ticket/$repository"
+  session_name="$ticket · $(short "$adhoc_title")"
   task_instruction="Ad-hoc task $ticket in $repository, no tracker ticket (tracker_ref none). Run the ticket lifecycle with no tracker reads or writes; take intake from this request and record it in intake.md. Stop at the next human gate. Request: $adhoc_text"
 elif [ "$route" = verify ]; then
+  case $verify_target in
+    *[!0-9]*) session_name="Verify $(short "$verify_target") · $repository" ;;
+    *) session_name="Verify $repository#$verify_target" ;;
+  esac
   mark_session ''
   task_instruction="Use the verify-change skill on $verify_target in $repository. Print its card, then stop."
 else
+  # The ticket title once intake saved it; before that, the repo.
+  title=$(sed -n "s/^title: *'\(.*\)'$/\1/p" "$root/tasks/$ticket/$repository/status.yaml" 2>/dev/null | sed "s/''/'/g")
+  case $title in ''|'{{TITLE}}') title=$repository ;; esac
+  session_name="$ticket · $(short "$title")"
   mark_session "$root/tasks/$ticket/$repository"
   task_instruction="Handle $ticket_label. Start with intake and stop at the next human gate."
 fi

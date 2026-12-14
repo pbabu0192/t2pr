@@ -25,7 +25,7 @@ In a session: `/discover <problem>` (every viable option, as an options card), `
 
 **Already in a Copilot CLI chat?** Type `/kickoff` with the same arguments (`t2pr doctor` adds it
 to every chat). It turns on the safety guard for that chat and starts the work there. You do the
-parts an agent cannot: the `/add-dir` lines it shows, and `/model` if the chat uses another
+parts an agent cannot: the `/add-dir` and `/rename` lines it shows, and `/model` if the chat uses another
 model. Effort and `--allow-all` stay as the chat started, so Copilot asks more often.
 
 ## Tickets
